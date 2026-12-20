@@ -58,6 +58,7 @@ The files may sit at the root of the zip or inside one folder. All colours are `
 | `lcd.glass` | rounded, see-through screen for glass skins |
 | `lcd.font` | optional `.ttf`/`.otf` for the LCD text (default: monospace) |
 | `keys.shape` | `pill`, `round` or `square` |
+| `keys.lit` | label colour of a key that is on (default: `accent`) |
 | `equalizer.style` | `led`, `lcd` or `scope` (the default; users can override it) |
 | `equalizer.bars` / `segments` | 4–32 columns, 4–40 segments (LCD: pixel rows) |
 | `equalizer.smooth` | LED style only: one rounded gradient bar instead of segments |

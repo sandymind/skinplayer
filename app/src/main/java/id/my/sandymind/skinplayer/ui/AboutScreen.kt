@@ -72,10 +72,10 @@ fun AboutScreen(skin: Skin, version: String, indonesian: Boolean, onLanguage: (B
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SkinKey(skin, { onLanguage(false) }, Modifier.width(110.dp).height(40.dp), lit = !indonesian) {
-                        Text("English", style = if (!indonesian) key.copy(color = skin.accent) else key)
+                        Text("English", style = if (!indonesian) key.copy(color = skin.keyLit) else key)
                     }
                     SkinKey(skin, { onLanguage(true) }, Modifier.width(110.dp).height(40.dp), lit = indonesian) {
-                        Text("Indonesia", style = if (indonesian) key.copy(color = skin.accent) else key)
+                        Text("Indonesia", style = if (indonesian) key.copy(color = skin.keyLit) else key)
                     }
                 }
                 Spacer(Modifier.height(20.dp))

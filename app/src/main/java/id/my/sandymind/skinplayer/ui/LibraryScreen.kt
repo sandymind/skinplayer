@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,7 @@ fun LibraryScreen(
             it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true)
         }
     }
+    var shownCount by remember { mutableStateOf(0) }
     val unknownArtist = tr("Unknown artist", "Artis tak dikenal")
     val unknownAlbum = tr("Unknown album", "Album tak dikenal")
 
@@ -86,7 +88,7 @@ fun LibraryScreen(
                     style = TextStyle(color = skin.text, fontSize = 18.sp, fontWeight = FontWeight.Bold),
                     modifier = Modifier.weight(1f),
                 )
-                Text("${filtered.size}", style = TextStyle(color = skin.text, fontSize = 13.sp, fontFamily = skin.font))
+                Text("$shownCount", style = TextStyle(color = skin.text, fontSize = 13.sp, fontFamily = skin.font))
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -96,7 +98,7 @@ fun LibraryScreen(
                         Tab.ARTISTS -> tr("Artists", "Artis"); Tab.ALBUMS -> "Album"
                     }
                     SkinKey(skin, { tab = t; group = null; onTab(t.ordinal) }, Modifier.height(38.dp), lit = tab == t) {
-                        Text(label, style = if (tab == t) key.copy(color = skin.accent) else key, modifier = Modifier.padding(horizontal = 16.dp))
+                        Text(label, style = if (tab == t) key.copy(color = skin.keyLit) else key, modifier = Modifier.padding(horizontal = 16.dp))
                     }
                 }
             }
@@ -125,6 +127,7 @@ fun LibraryScreen(
                             }
                             if (groupBy != null && group == null) {
                                 val groups = remember(filtered, tab) { filtered.groupBy(groupBy).toSortedMap(String.CASE_INSENSITIVE_ORDER).toList() }
+                                SideEffect { shownCount = groups.size }
                                 if (groups.isEmpty()) Message(lcd, tr("Nothing found.", "Tidak ditemukan."))
                                 LazyColumn(Modifier.fillMaxSize()) {
                                     itemsIndexed(groups, key = { _, g -> g.first }) { _, (name, list) ->
@@ -139,6 +142,7 @@ fun LibraryScreen(
                                         else -> filtered
                                     }
                                 }
+                                SideEffect { shownCount = list.size }
                                 if (list.isEmpty()) Message(
                                     lcd,
                                     if (tab == Tab.MEDIATOOLS && q.isEmpty()) tr(

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,11 +54,14 @@ import kotlin.math.sin
 /** The screen behind the device body: a gradient, soft colour blobs (drifting if animated), or an image. */
 @Composable
 fun SkinBackground(skin: Skin, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    val t = if (skin.animatedBackground) {
+    // The animated value is read only while drawing, so the drift redraws the background
+    // without recomposing the screen on every frame.
+    val t: State<Float>? = if (skin.animatedBackground) {
         val inf = rememberInfiniteTransition(label = "bg")
-        inf.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Restart), label = "t").value
-    } else 0f
-    Box(modifier.fillMaxSize().drawBehind { drawSkinBackground(skin, t) }) {
+        inf.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Restart), label = "t")
+    } else null
+    Box(modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().drawBehind { drawSkinBackground(skin, t?.value ?: 0f) })
         skin.backgroundImage?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         content()
     }

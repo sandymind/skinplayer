@@ -43,6 +43,7 @@ fun PlayerScreen(
     player: PlayerUi?,
     eqStyle: EqStyle,
     onCycleEq: () -> Unit,
+    startList: () -> List<id.my.sandymind.skinplayer.library.Track>,
     onLibrary: () -> Unit,
     onSkins: () -> Unit,
     onAbout: () -> Unit,
@@ -145,7 +146,7 @@ fun PlayerScreen(
             // Transport keys.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 SkinKey(skin, { player?.previous() }, Modifier.weight(1f).height(58.dp)) { GlyphIcon(Glyph.PREV, skin.keyText, 20.dp) }
-                SkinKey(skin, { player?.toggle() }, Modifier.size(76.dp), round = true, lit = player?.playing == true) {
+                SkinKey(skin, { player?.toggle(startList) }, Modifier.size(76.dp), round = true, lit = player?.playing == true) {
                     GlyphIcon(if (player?.playing == true) Glyph.PAUSE else Glyph.PLAY, skin.keyText, 26.dp)
                 }
                 SkinKey(skin, { player?.next() }, Modifier.weight(1f).height(58.dp)) { GlyphIcon(Glyph.NEXT, skin.keyText, 20.dp) }
@@ -170,6 +171,6 @@ fun PlayerScreen(
 @Composable
 private fun SoftKey(skin: Skin, label: String, style: TextStyle, onClick: () -> Unit, modifier: Modifier, lit: Boolean = false) {
     SkinKey(skin, onClick, modifier.height(44.dp), lit = lit) {
-        Text(label, style = if (lit) style.copy(color = skin.accent) else style, maxLines = 1)
+        Text(label, style = if (lit) style.copy(color = skin.keyLit) else style, maxLines = 1)
     }
 }

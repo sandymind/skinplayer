@@ -57,6 +57,8 @@ data class Skin(
     val keyBg: Color,
     val keyText: Color,
     val keyShape: KeyShape,
+    /** Label colour of a key that is switched on (shuffle, repeat, selected tab). */
+    val keyLit: Color,
     val eq: EqLook,
     val backgroundImage: ImageBitmap?,
     val font: FontFamily,
@@ -114,6 +116,7 @@ data class Skin(
                 keyBg = color(keys.optString("bg"), Color(0xFF3D4046)),
                 keyText = color(keys.optString("text"), Color(0xFFE7E7E7)),
                 keyShape = KeyShape.of(keys.optString("shape")),
+                keyLit = color(keys.optString("lit"), accent),
                 eq = EqLook(
                     style = EqStyle.of(eq.optString("style")),
                     bars = eq.optInt("bars", 16).coerceIn(4, 32),

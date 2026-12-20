@@ -111,7 +111,8 @@ class MainActivity : ComponentActivity() {
                     when (screen) {
                         Screen.PLAYER -> PlayerScreen(
                             skin = current, player = player, eqStyle = eqOverride ?: current.eq.style,
-                            onCycleEq = { setEq((eqOverride ?: current.eq.style).next()) },
+                            onCycleEq = { setEq((eqOverride ?: current.eq.style).next(), current) },
+                            startList = { tracks.orEmpty().filter { it.fromMediaTools }.ifEmpty { tracks.orEmpty() } },
                             onLibrary = { screen = Screen.LIBRARY },
                             onSkins = { skinMessage = null; screen = Screen.SKINS },
                             onAbout = { screen = Screen.ABOUT },
@@ -130,7 +131,7 @@ class MainActivity : ComponentActivity() {
                                 skinRepo.delete(s); loadSkins()
                                 if (s.id == current.id) applySkin(skins.first())
                             },
-                            onEq = { setEq(it) },
+                            onEq = { setEq(it, current) },
                             onImport = { importZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                             onBack = { screen = Screen.PLAYER },
                         )
@@ -179,7 +180,11 @@ class MainActivity : ComponentActivity() {
 
     private fun applySkin(s: Skin) { skin = s; prefs.skinId = s.id }
 
-    private fun setEq(style: EqStyle?) { eqOverride = style; prefs.eqOverride = style }
+    /** Choosing the skin's own style clears the override, so the next skin's style applies. */
+    private fun setEq(style: EqStyle?, skin: Skin) {
+        val v = style?.takeIf { it != skin.eq.style }
+        eqOverride = v; prefs.eqOverride = v
+    }
 
     private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 }

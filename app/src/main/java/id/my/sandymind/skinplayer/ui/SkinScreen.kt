@@ -65,7 +65,7 @@ fun SkinScreen(
                 opts.forEach { (style, label) ->
                     val lit = eqOverride == style
                     SkinKey(skin, { onEq(style) }, Modifier.weight(1f).height(40.dp), lit = lit) {
-                        Text(label, style = if (lit) key.copy(color = skin.accent) else key, maxLines = 1)
+                        Text(label, style = if (lit) key.copy(color = skin.keyLit) else key, maxLines = 1)
                     }
                 }
             }

@@ -49,9 +49,10 @@ class PlayerUi(private val c: MediaController) : Player.Listener {
         c.play()
     }
 
-    fun toggle() {
+    /** [fallback] supplies songs to start with when nothing is queued yet. */
+    fun toggle(fallback: () -> List<Track> = { emptyList() }) {
         if (c.isPlaying) { c.pause(); return }
-        if (c.mediaItemCount == 0) return
+        if (c.mediaItemCount == 0) { play(fallback(), 0); return }
         if (c.playbackState == Player.STATE_IDLE) c.prepare()
         if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition()
         c.play()

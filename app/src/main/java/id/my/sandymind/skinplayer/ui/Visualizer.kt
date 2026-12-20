@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.unit.dp
 import id.my.sandymind.skinplayer.playback.SpectrumBus
 import id.my.sandymind.skinplayer.skin.EqLook
 import id.my.sandymind.skinplayer.skin.EqStyle
@@ -84,6 +85,10 @@ fun Visualizer(look: EqLook, style: EqStyle, playing: Boolean, idle: Color, modi
     }
 }
 
+/** Keeps segments about 12 dp tall on a tall screen; the skin's count is the minimum. */
+private fun DrawScope.segmentsFor(min: Int, target: Float = 12.dp.toPx()) =
+    max(min, (size.height / target).toInt()).coerceAtMost(48)
+
 private fun colorAt(look: EqLook, f: Float) = when {
     f < 0.55f -> look.low
     f < 0.8f -> look.mid
@@ -92,7 +97,7 @@ private fun colorAt(look: EqLook, f: Float) = when {
 
 /** Style A: segmented LED columns with a peak cap that holds, then falls. */
 private fun DrawScope.ledBars(s: VizState, look: EqLook, idle: Color) {
-    val bars = look.bars; val segs = look.segments
+    val bars = look.bars; val segs = segmentsFor(look.segments)
     val gap = size.width / bars * 0.18f
     val bw = size.width / bars - gap
     val sh = size.height / segs
@@ -134,7 +139,7 @@ private fun DrawScope.smoothBars(s: VizState, look: EqLook, idle: Color) {
 
 /** Style B: a monochrome LCD dot matrix with unlit pixels faintly visible. */
 private fun DrawScope.lcdPixels(s: VizState, look: EqLook, idle: Color) {
-    val rows = look.segments
+    val rows = segmentsFor(look.segments, 9.dp.toPx())
     val px = size.height / rows
     val cols = max(look.bars, (size.width / px).toInt())
     val pw = size.width / cols

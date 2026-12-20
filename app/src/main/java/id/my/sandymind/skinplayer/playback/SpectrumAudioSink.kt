@@ -111,11 +111,13 @@ class SpectrumAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
             var peak = 0f
             for (k in bandEdges[i] until bandEdges[i + 1]) peak = max(peak, mags[k])
             val db = 20f * log10(max(peak / norm, 1e-6f))
-            // -66 dB .. -6 dB -> 0..1, with a gentle lift for the treble bands, which carry less energy.
+            // -62 dB .. 0 dB -> 0..1, with a gentle lift for the treble bands, which carry less energy.
             val tilt = 9f * i / (bands.size - 1)
-            bands[i] = min(1f, max(0f, (db + tilt + 66f) / 60f))
+            bands[i] = min(1f, max(0f, (db + tilt + 62f) / 62f))
         }
-        val wave = FloatArray(SpectrumBus.WAVE) { window[fftSize - SpectrumBus.WAVE + it] }
+        // ~12 ms of waveform at 44.1 kHz, each point the mean of two samples to tame the jaggies.
+        val start = fftSize - SpectrumBus.WAVE * 2
+        val wave = FloatArray(SpectrumBus.WAVE) { (window[start + it * 2] + window[start + it * 2 + 1]) / 2f }
         pending.addLast(pts to SpectrumFrame(bands, wave))
         while (pending.size > 120) pending.removeFirst()
     }

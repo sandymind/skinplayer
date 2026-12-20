@@ -1,10 +1,10 @@
 {
   "format": 1, "id": "clear-glass", "name": "Clear Glass", "author": "Sandy Mind",
   "background": { "colors": ["#e4ecf7", "#9cc2ff", "#ffbfdc", "#bff0e2"], "animate": true },
-  "body": { "style": "glass", "colors": ["#b3ffffff", "#4dffffff"], "edge": "#e6ffffff" },
+  "body": { "style": "glass", "colors": ["#80ffffff", "#2effffff"], "edge": "#e6ffffff" },
   "text": "#1d2433", "accent": "#4f7dff",
-  "lcd": { "bg": "#52ffffff", "text": "#13203a", "glass": true },
-  "keys": { "bg": "#8cffffff", "text": "#13203a", "shape": "round" },
+  "lcd": { "bg": "#40ffffff", "text": "#13203a", "glass": true },
+  "keys": { "bg": "#66ffffff", "text": "#13203a", "shape": "round", "lit": "#2a4bd6" },
   "equalizer": { "style": "led", "bars": 20, "segments": 16, "smooth": true,
     "low": "#4f7dff", "mid": "#8b6dff", "high": "#ff6fb5", "peak": "#13203a", "peakFall": 0.9 }
 }
