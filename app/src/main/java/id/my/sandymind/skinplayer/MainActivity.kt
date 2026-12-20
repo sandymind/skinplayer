@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import id.my.sandymind.skinplayer.playlist.PlaylistMatcher
 import id.my.sandymind.skinplayer.ui.ArtLyrics
+import id.my.sandymind.skinplayer.ui.SongSort
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -131,6 +132,7 @@ class MainActivity : ComponentActivity() {
     private var favorites by mutableStateOf<Set<Long>>(emptySet())
     private var addFolder by mutableStateOf<String?>(null)
     private var classic by mutableStateOf(false)
+    private var songSort by mutableStateOf(SongSort.ACTIVITY)
     private var artMode by mutableStateOf(false)
     private var artLyrics by mutableStateOf(ArtLyrics.WITH_LYRICS)
     /** Name of the playlist being played; null when the queue came from elsewhere. */
@@ -233,6 +235,7 @@ class MainActivity : ComponentActivity() {
         favorites = prefs.favorites
         addFolder = prefs.addFolder
         classic = prefs.classicUi
+        songSort = prefs.songSort
         artMode = prefs.artMode
         artLyrics = prefs.artLyrics
         libraryFolder = prefs.libraryFolder
@@ -344,6 +347,7 @@ class MainActivity : ComponentActivity() {
                                 skin = current, tracks = tracks, folder = libraryFolder, hasPermission = hasPermission, currentId = player?.mediaId,
                                 playing = player?.playing == true, favorites = favorites, playlists = playlists,
                                 initialTab = prefs.libraryTab, onTab = { prefs.libraryTab = it },
+                            sort = songSort, onSort = { songSort = it; prefs.songSort = it },
                                 onAskPermission = { askPermissions.launch(arrayOf(audioPermission)) },
                                 // Stay in the list: the row shows what plays, so picking the next song is one tap.
                                 onPlay = { list, i -> playFrom(list, i) },
@@ -366,6 +370,7 @@ class MainActivity : ComponentActivity() {
                             skin = current, player = player, eqStyle = eqStyle, onCycleEq = { setEq(eqStyle.next(), current) },
                             lyricsMode = lyricsMode, onCycleLyrics = { cycleLyrics() }, link = lyrics,
                             onRotate = { rotate() }, onExit = { screen = Screen.PLAYER },
+                            year = currentTrack()?.year ?: 0,
                         )
                         Screen.PLAYLISTS -> PlaylistScreen(
                             skin = current, playlists = playlists, tracks = tracks.orEmpty(), currentId = player?.mediaId,

@@ -20,6 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import id.my.sandymind.skinplayer.playback.PlayStats
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Folder
@@ -50,6 +54,31 @@ import id.my.sandymind.skinplayer.playlist.Playlist
 import id.my.sandymind.skinplayer.playlist.PlaylistMatcher
 import id.my.sandymind.skinplayer.skin.Skin
 
+/** How song lists are ordered. */
+enum class SongSort(val key: String) {
+    ACTIVITY("activity"), SAVED("saved"), PLAYED("played"), TITLE("title");
+    companion object { fun of(s: String?) = entries.firstOrNull { it.key == s } ?: ACTIVITY }
+}
+
+@Composable
+fun songSortLabel(s: SongSort) = when (s) {
+    SongSort.ACTIVITY -> tr("Recent activity", "Aktivitas terbaru")
+    SongSort.SAVED -> tr("Recently saved", "Baru disimpan")
+    SongSort.PLAYED -> tr("Recently played", "Baru diputar")
+    SongSort.TITLE -> tr("Title A–Z", "Judul A–Z")
+}
+
+/** Newest first by the time it was saved, last played, or whichever of the two is later. */
+fun List<Track>.sortedBy(sort: SongSort): List<Track> {
+    fun played(t: Track) = PlayStats.get(t.uri.toString()).lastPlayed
+    return when (sort) {
+        SongSort.SAVED -> sortedByDescending { it.dateAdded }
+        SongSort.PLAYED -> sortedWith(compareByDescending<Track> { played(it) }.thenByDescending { it.dateAdded })
+        SongSort.ACTIVITY -> sortedByDescending { maxOf(it.dateAdded * 1000, played(it)) }
+        SongSort.TITLE -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+    }
+}
+
 private enum class Tab { FOLDER, PLAYLISTS, FAVORITES, PODCASTS, SONGS, ARTISTS, ALBUMS, OTHERS }
 
 /**
@@ -67,6 +96,8 @@ fun LibraryScreen(
     favorites: Set<Long>,
     playlists: List<Playlist>,
     initialTab: String,
+    sort: SongSort,
+    onSort: (SongSort) -> Unit,
     onTab: (String) -> Unit,
     onAskPermission: () -> Unit,
     /** Plays from the list and stays here; tapping the song already playing pauses / resumes it. */
@@ -94,6 +125,8 @@ fun LibraryScreen(
         it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true)
     }
     var shownCount by remember { mutableStateOf(0) }
+    var pickingSort by remember { mutableStateOf(false) }
+    val statsVersion = PlayStats.version
     val unknownArtist = tr("Unknown artist", "Artis tak dikenal")
     val unknownAlbum = tr("Unknown album", "Album tak dikenal")
     val folderName = folderLabel(folder)
@@ -107,10 +140,19 @@ fun LibraryScreen(
             LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
                 Column(Modifier.fillMaxSize()) {
                     if (tab != Tab.PLAYLISTS) {
-                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(skin.lcdText.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                            if (query.isEmpty()) Text(tr("Search…", "Cari…"), style = lcd.copy(fontSize = 14.sp, color = skin.lcdText.copy(alpha = 0.5f)))
-                            BasicTextField(query, { query = it }, singleLine = true, textStyle = lcd.copy(fontSize = 14.sp),
-                                cursorBrush = SolidColor(skin.lcdText), modifier = Modifier.fillMaxWidth())
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(skin.lcdText.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                if (query.isEmpty()) Text(tr("Search…", "Cari…"), style = lcd.copy(fontSize = 14.sp, color = skin.lcdText.copy(alpha = 0.5f)))
+                                BasicTextField(query, { query = it }, singleLine = true, textStyle = lcd.copy(fontSize = 14.sp),
+                                    cursorBrush = SolidColor(skin.lcdText), modifier = Modifier.fillMaxWidth())
+                            }
+                            // Sort: the icon opens the choices; the label says which one is on.
+                            Row(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp)).background(skin.lcdText.copy(alpha = 0.1f))
+                                .clickable { pickingSort = true }.padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.AutoMirrored.Rounded.Sort, tr("Sort", "Urutkan"), tint = skin.lcdText, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(songSortLabel(sort), style = lcd.copy(fontSize = 12.sp), maxLines = 1, modifier = Modifier.widthIn(max = 110.dp), overflow = TextOverflow.Ellipsis)
+                            }
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -157,14 +199,13 @@ fun LibraryScreen(
                                     }
                                 }
                             } else {
-                                val list = remember(source, q, tab, group, favorites) {
+                                val list = remember(source, q, tab, group, favorites, sort, statsVersion) {
                                     val s = source.search()
                                     when (tab) {
-                                        Tab.FOLDER -> s.sortedByDescending { it.dateAdded }
                                         Tab.FAVORITES -> s.filter { it.id in favorites }
                                         Tab.PODCASTS -> s.filter { it.podcast }
                                         else -> if (groupBy != null) s.filter { groupBy(it) == group } else s
-                                    }
+                                    }.sortedBy(sort)
                                 }
                                 SideEffect { shownCount = list.size }
                                 if (list.isEmpty()) Message(lcd, when {
@@ -214,6 +255,16 @@ fun LibraryScreen(
                 }
             }
             navBar?.invoke()
+        }
+    }
+    if (pickingSort) SortDialog(skin, sort, onSort) { pickingSort = false }
+}
+
+@Composable
+private fun SortDialog(skin: Skin, sort: SongSort, onSort: (SongSort) -> Unit, onClose: () -> Unit) {
+    SkinDialog(skin, tr("Sort by", "Urutkan"), onClose) {
+        SongSort.entries.forEach { s ->
+            DialogKey(skin, (if (s == sort) "✓ " else "") + songSortLabel(s), { onSort(s); onClose() })
         }
     }
 }

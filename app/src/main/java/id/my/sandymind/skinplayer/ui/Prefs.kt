@@ -57,4 +57,8 @@ class Prefs(context: Context) {
     var artLyrics: ArtLyrics
         get() = ArtLyrics.of(p.getString("artlyrics", null))
         set(v) = p.edit { putString("artlyrics", v.key) }
+
+    var songSort: SongSort
+        get() = SongSort.of(p.getString("sort", null))
+        set(v) = p.edit { putString("sort", v.key) }
 }

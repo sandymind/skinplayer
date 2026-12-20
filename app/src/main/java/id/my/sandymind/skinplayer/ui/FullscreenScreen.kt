@@ -55,6 +55,8 @@ fun FullscreenScreen(
     skin: Skin, player: PlayerUi?, eqStyle: EqStyle, onCycleEq: () -> Unit,
     lyricsMode: LyricsMode, onCycleLyrics: () -> Unit, link: RomaLyricsLink,
     onRotate: () -> Unit, onExit: () -> Unit,
+    /** Release year of the song playing; 0 hides it. */
+    year: Int = 0,
 ) {
     BackHandler(onBack = onExit)
     val landscape = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
@@ -93,7 +95,12 @@ fun FullscreenScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(player?.title.orEmpty(), maxLines = 1, style = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold), modifier = Modifier.basicMarquee())
-                            Text(player?.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp))
+                            // The year stays whole; a long artist name is cut short first.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val sub = TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+                                Text(player?.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = sub, modifier = Modifier.weight(1f, fill = false))
+                                if (year > 0 && player?.mediaId != null) Text((if (player.artist.isNotBlank()) " · " else "") + year, maxLines = 1, softWrap = false, style = sub)
+                            }
                         }
                     }
                 }
