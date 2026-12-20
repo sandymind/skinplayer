@@ -141,6 +141,8 @@ class MainActivity : ComponentActivity() {
     private var libraryFolder by mutableStateOf("Music/MediaTools/")
     // Where sub-screens return to.
     private var playlistsFrom = Screen.PLAYER
+    /** What the Library tab shows: the library, or the playlists opened from it until Back is pressed there. */
+    private var libraryPage by mutableStateOf(Screen.LIBRARY)
     private var skinsFrom = Screen.PLAYER
     private var settingsFrom = Screen.HOME
 
@@ -298,7 +300,7 @@ class MainActivity : ComponentActivity() {
                     val inLibrary = tracks.orEmpty().filter { it.folder.startsWith(libraryFolder, ignoreCase = true) }
                     val navBar = @Composable {
                         NavBar(current, when (screen) { Screen.HOME -> NavTab.HOME; Screen.LIBRARY, Screen.PLAYLISTS -> NavTab.LIBRARY; else -> NavTab.PLAY }) {
-                            screen = when (it) { NavTab.HOME -> Screen.HOME; NavTab.PLAY -> Screen.PLAYER; NavTab.LIBRARY -> Screen.LIBRARY }
+                            screen = when (it) { NavTab.HOME -> Screen.HOME; NavTab.PLAY -> Screen.PLAYER; NavTab.LIBRARY -> if (classic) Screen.LIBRARY else libraryPage }
                         }
                     }
                     val openSettings = { settingsFrom = screen; screen = Screen.SETTINGS }
@@ -306,16 +308,33 @@ class MainActivity : ComponentActivity() {
                     // Without the classic keypad, Back from Play or Library goes Home.
                     BackHandler(enabled = !classic && (screen == Screen.PLAYER || screen == Screen.LIBRARY)) { screen = Screen.HOME }
                     val tabScreens = listOf(Screen.HOME, Screen.PLAYER, Screen.LIBRARY)
-                    val pager = rememberPagerState(tabScreens.indexOf(screen).coerceAtLeast(0)) { 3 }
+                    fun tabOf(s: Screen) = when (s) { Screen.HOME -> 0; Screen.PLAYER -> 1; Screen.LIBRARY, Screen.PLAYLISTS -> 2; else -> -1 }
+                    val pager = rememberPagerState(tabOf(screen).coerceAtLeast(0)) { 3 }
                     LaunchedEffect(screen) {
-                        val at = tabScreens.indexOf(screen)
+                        // Playlists opened in the new look stay in the Library tab until Back.
+                        if (!classic && screen == Screen.PLAYLISTS) libraryPage = Screen.PLAYLISTS
+                        val at = tabOf(screen)
                         if (at >= 0 && pager.currentPage != at) pager.animateScrollToPage(at)
                     }
                     LaunchedEffect(pager) {
-                        snapshotFlow { pager.settledPage }.collect { if (!classic && screen in tabScreens) screen = tabScreens[it] }
+                        snapshotFlow { pager.settledPage }.collect {
+                            if (!classic && tabOf(screen) >= 0) screen = if (it == 2) libraryPage else tabScreens[it]
+                        }
+                    }
+                    val playlistPage = @Composable {
+                        PlaylistScreen(
+                            skin = current, playlists = playlists, tracks = tracks.orEmpty(), currentId = player?.mediaId,
+                            playing = player?.playing == true,
+                            addFolder = addFolder, onAddFolder = { addFolder = it; prefs.addFolder = it },
+                            openId = openPlaylist, onOpen = { openPlaylist = it }, actions = playlistActions(),
+                            onBack = { libraryPage = Screen.LIBRARY; screen = playlistsFrom },
+                            sort = playlistSort, onSort = { playlistSort = it; prefs.playlistSort = it },
+                            onSettings = if (classic) null else openSettings,
+                            navBar = if (classic) null else navBar,
+                        )
                     }
                     when (screen) {
-                        Screen.HOME, Screen.PLAYER, Screen.LIBRARY -> {
+                        Screen.HOME, Screen.PLAYER, Screen.LIBRARY, Screen.PLAYLISTS -> if (classic && screen == Screen.PLAYLISTS) playlistPage() else {
                             val tabPage: @Composable (Screen) -> Unit = { page ->
                                 when (page) {
                             Screen.HOME -> HomeScreen(
@@ -366,23 +385,15 @@ class MainActivity : ComponentActivity() {
                             }
                             // Home, Play and Library slide left and right; classic shows one at a time.
                             if (classic) tabPage(screen)
-                            else HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { tabPage(tabScreens[it]) }
+                            else HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) {
+                                if (it == 2 && libraryPage == Screen.PLAYLISTS) playlistPage() else tabPage(tabScreens[it])
+                            }
                         }
                         Screen.FULL -> FullscreenScreen(
                             skin = current, player = player, eqStyle = eqStyle, onCycleEq = { setEq(eqStyle.next(), current) },
                             lyricsMode = lyricsMode, onCycleLyrics = { cycleLyrics() }, link = lyrics,
                             onRotate = { rotate() }, onExit = { screen = Screen.PLAYER },
                             year = currentTrack()?.year ?: 0,
-                        )
-                        Screen.PLAYLISTS -> PlaylistScreen(
-                            skin = current, playlists = playlists, tracks = tracks.orEmpty(), currentId = player?.mediaId,
-                            playing = player?.playing == true,
-                            addFolder = addFolder, onAddFolder = { addFolder = it; prefs.addFolder = it },
-                            openId = openPlaylist, onOpen = { openPlaylist = it }, actions = playlistActions(),
-                            onBack = { screen = playlistsFrom },
-                            sort = playlistSort, onSort = { playlistSort = it; prefs.playlistSort = it },
-                            onSettings = if (classic) null else openSettings,
-                            navBar = if (classic) null else navBar,
                         )
                         Screen.SKINS -> SkinScreen(
                             skin = current, skins = skins, eqOverride = eqOverride, message = skinMessage,
