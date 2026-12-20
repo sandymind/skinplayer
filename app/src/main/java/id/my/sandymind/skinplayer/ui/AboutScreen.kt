@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -55,7 +57,11 @@ fun AboutScreen(skin: Skin, version: String, indonesian: Boolean, onLanguage: (B
                 Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(top = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Image(painterResource(R.drawable.sandymind_logo), "Sandy Mind", Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)))
+                // The logo is black, so it sits on a light plate to stay visible on dark skins.
+                Image(
+                    painterResource(R.drawable.sandymind_logo), "Sandy Mind",
+                    Modifier.size(112.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFFF4F4F2)).padding(14.dp),
+                )
                 Spacer(Modifier.height(12.dp))
                 Text("SkinPlayer", style = text.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold))
                 Text("${tr("Version", "Versi")} $version · Sandy Mind, Palu", style = text.copy(fontSize = 13.sp))
