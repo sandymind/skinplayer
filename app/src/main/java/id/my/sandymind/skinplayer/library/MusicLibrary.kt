@@ -21,6 +21,8 @@ data class Track(
     /** From the file's tags; Android 11+ only. */
     val genre: String = "",
     val podcast: Boolean = false,
+    /** Release year from the tags; 0 when unknown. */
+    val year: Int = 0,
 ) {
     val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
     val artUri: Uri get() = ContentUris.withAppendedId(ALBUM_ART, albumId)
@@ -60,6 +62,7 @@ object MusicLibrary {
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.RELATIVE_PATH, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.DATE_ADDED, MediaStore.Audio.Media.IS_PODCAST,
+            MediaStore.Audio.Media.YEAR,
         ) + (if (android.os.Build.VERSION.SDK_INT >= 30) arrayOf(MediaStore.Audio.Media.GENRE) else emptyArray())
         val out = ArrayList<Track>()
         context.contentResolver.query(
@@ -79,7 +82,8 @@ object MusicLibrary {
                     sizeBytes = c.getLong(7),
                     dateAdded = c.getLong(8),
                     podcast = c.getInt(9) != 0,
-                    genre = if (cols.size > 10) c.getString(10)?.takeIf { it.isNotBlank() && it != UNKNOWN } ?: "" else "",
+                    year = c.getInt(10).takeIf { it in 1000..9999 } ?: 0,
+                    genre = if (cols.size > 11) c.getString(11)?.takeIf { it.isNotBlank() && it != UNKNOWN } ?: "" else "",
                 )
             }
         }

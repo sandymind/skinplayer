@@ -95,7 +95,7 @@ fun ColumnScope.AddSongsPanel(
                 items(list, key = { it.id }) { t ->
                     val added = t.id in inPlaylist
                     val isCurrent = t.uri.toString() == currentId
-                    val sub = listOf(t.artist, formatTime(t.durationMs), formatSize(t.sizeBytes)).filter { it.isNotBlank() }.joinToString(" · ")
+                    val sub = listOf(t.artist, if (t.year > 0) "${t.year}" else "", formatTime(t.durationMs), formatSize(t.sizeBytes)).filter { it.isNotBlank() }.joinToString(" · ")
                     val toggle = { if (added) onRemove(t) else onAdd(t) }
                     LcdRow(skin, lcd, t.title, sub, selected = false, nowPlaying = if (isCurrent) playing else null, trailing = {
                         Box(

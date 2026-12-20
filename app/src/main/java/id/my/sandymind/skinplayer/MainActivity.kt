@@ -336,7 +336,7 @@ class MainActivity : ComponentActivity() {
                                 onSkins = { skinMessage = null; skinsFrom = Screen.PLAYER; screen = Screen.SKINS },
                                 onAbout = openSettings,
                                 classic = classic, navBar = navBar,
-                                artMode = artMode, artLyrics = artLyrics, queueName = queueName,
+                                artMode = artMode, artLyrics = artLyrics, queueName = queueName, year = currentTrack()?.year ?: 0,
                                 onArtMode = { artMode = !artMode; prefs.artMode = artMode },
                                 onCycleArtLyrics = { artLyrics = artLyrics.next(); prefs.artLyrics = artLyrics },
                             )

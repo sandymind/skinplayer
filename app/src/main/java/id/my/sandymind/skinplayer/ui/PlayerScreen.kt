@@ -85,6 +85,8 @@ fun PlayerScreen(
     onCycleArtLyrics: () -> Unit = {},
     /** The playlist being played, if any; swiping up lists it (otherwise the songs coming next). */
     queueName: String? = null,
+    /** Release year of the song playing; 0 hides it. */
+    year: Int = 0,
 ) {
     var clock by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -173,10 +175,17 @@ fun PlayerScreen(
                             style = lcd.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
                             modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
                         )
-                        Text(
-                            player?.artist?.ifBlank { null } ?: if (player?.count == 0 || player == null) tr("Open the library to pick music", "Buka pustaka untuk memilih lagu") else "",
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = lcd.copy(fontSize = 13.sp),
-                        )
+                        // The year stays whole; a long artist name is cut short first.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                player?.artist?.ifBlank { null } ?: if (player?.count == 0 || player == null) tr("Open the library to pick music", "Buka pustaka untuk memilih lagu") else "",
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = lcd.copy(fontSize = 13.sp), modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (year > 0 && player?.mediaId != null) Text(
+                                (if (player.artist.isNotBlank()) " · " else "") + year,
+                                maxLines = 1, softWrap = false, style = lcd.copy(fontSize = 13.sp),
+                            )
+                        }
                         }
                         if (hasSong) {
                             Spacer(Modifier.width(6.dp))

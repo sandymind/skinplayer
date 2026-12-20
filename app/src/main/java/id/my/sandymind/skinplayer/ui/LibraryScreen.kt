@@ -178,7 +178,7 @@ fun LibraryScreen(
                                     items(list.size, key = { list[it].id }) { i ->
                                         val t = list[i]
                                         val isCurrent = t.uri.toString() == currentId
-                                        val sub = listOf(t.artist, formatTime(t.durationMs), formatSize(t.sizeBytes)).filter { it.isNotBlank() }.joinToString(" · ")
+                                        val sub = listOf(t.artist, if (t.year > 0) "${t.year}" else "", formatTime(t.durationMs), formatSize(t.sizeBytes)).filter { it.isNotBlank() }.joinToString(" · ")
                                         ArtRow(skin, { Cover(skin, t.uri.toString(), 48.dp, 160) }, t.title, sub,
                                             nowPlaying = if (isCurrent) playing else null, onLongClick = { onTrackMenu(t) }) {
                                             if (isCurrent) onToggle() else onPlay(list, i)
