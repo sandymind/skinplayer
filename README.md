@@ -21,6 +21,10 @@ By Sandy Mind, Palu.
   played (or the songs coming next). Hold a playlist on Home to play it without opening it.
 - **Album-art mode** (disc icon on Play): the cover takes the equalizer's place, with lyrics under
   it, no lyrics, or lyrics over a faded cover (lyrics icon switches).
+- **Cast** (Play screen) to a Chromecast, Google TV / Android TV or Nest speaker on the same Wi-Fi.
+  The phone serves the songs to the device from a small web server that runs only while casting,
+  answers only on the local network with a random address, and only hands out music files and
+  covers. Needs Google Play services; uses Google Cast (proprietary SDK by Google).
 - **Classic look** (Settings): the original player with the 3×3 keypad.
 - Five built-in skins (Graphite, Clear Glass, Flow Glass, Lime LCD, Deep Blue) and
   import of your own skin as a `.zip`.

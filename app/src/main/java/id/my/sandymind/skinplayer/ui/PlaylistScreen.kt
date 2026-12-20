@@ -1,5 +1,7 @@
 package id.my.sandymind.skinplayer.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -177,8 +179,9 @@ fun PlaylistScreen(
                     IconChip(skin, Icons.AutoMirrored.Rounded.PlaylistAdd, tr("Add songs", "Tambah lagu")) { adding = true }
                     if (missing.isNotEmpty()) {
                         val dl = actions.download
-                        if (dl != null) Chip(skin, key, tr("Download missing (${missing.size})", "Unduh yang belum ada (${missing.size})")) { dl(missing) }
-                        else actions.needMediaTools?.let { need -> Chip(skin, key, tr("Download missing (${missing.size})", "Unduh yang belum ada (${missing.size})")) { need() } }
+                        val label = tr("Download missing (${missing.size})", "Unduh yang belum ada (${missing.size})")
+                        if (dl != null) IconChip(skin, Icons.Rounded.Download, label, missing.size) { dl(missing) }
+                        else actions.needMediaTools?.let { need -> IconChip(skin, Icons.Rounded.Download, label, missing.size) { need() } }
                     }
                     IconChip(skin, Icons.Rounded.DeleteOutline, tr("Delete playlist", "Hapus playlist")) { dialog = "delete" }
                 }
@@ -256,8 +259,14 @@ fun PlaylistScreen(
 
 /** A key with only an icon, as tall as the text keys beside it. */
 @Composable
-private fun IconChip(skin: Skin, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    SkinKey(skin, onClick, Modifier.size(width = 52.dp, height = 38.dp)) { Icon(icon, label, tint = skin.keyText, modifier = Modifier.size(22.dp)) }
+private fun IconChip(skin: Skin, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, count: Int = 0, onClick: () -> Unit) {
+    SkinKey(skin, onClick, Modifier.height(38.dp).widthIn(min = 52.dp)) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, label, tint = skin.keyText, modifier = Modifier.size(22.dp))
+            // How many are missing, small beside the icon.
+            if (count > 0) Text("$count", style = TextStyle(color = skin.keyText, fontSize = 12.sp, fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 4.dp))
+        }
+    }
 }
 
 @Composable

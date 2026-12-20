@@ -46,6 +46,11 @@ dependencies {
     val media3 = "1.8.0"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-session:$media3")
+    // Google Cast: Chromecast and TVs with Cast built in.
+    implementation("androidx.media3:media3-cast:$media3")
+    implementation("androidx.mediarouter:mediarouter:1.7.0")
+    // The Cast library brings an old Fragment; ActivityResult needs 1.3+.
+    implementation("androidx.fragment:fragment:1.8.5")
 
     implementation(platform("androidx.compose:compose-bom:2025.11.00"))
     implementation("androidx.compose.material3:material3")

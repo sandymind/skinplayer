@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -99,6 +100,7 @@ fun PlayerScreen(
     // Briefly show the equalizer style's name on the LCD when it changes.
     var eqLabelUntil by remember { mutableStateOf(0L) }
     var showQueue by remember { mutableStateOf(false) }
+    var showCast by remember { mutableStateOf(false) }
     // And the lyrics layout's name, now that there are six to step through.
     var lyricsLabelUntil by remember { mutableStateOf(0L) }
     var now by remember { mutableStateOf(0L) }
@@ -246,8 +248,8 @@ fun PlayerScreen(
                         onArtMode(); lyricsLabelUntil = System.currentTimeMillis() + 1500
                     }
                     IconKey(Icons.Rounded.Fullscreen, tr("Full screen", "Layar penuh"), skin.text, size = 26.dp, onClick = onFullscreen)
-                    // Casting comes later; the key is there but off.
-                    IconKey(Icons.Rounded.Cast, "Cast", skin.text, size = 22.dp, enabled = false) {}
+                    val castTo = id.my.sandymind.skinplayer.cast.CastState.device
+                    IconKey(if (castTo != null) Icons.Rounded.CastConnected else Icons.Rounded.Cast, "Cast", if (castTo != null) skin.text else dim, size = 22.dp) { showCast = true }
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     IconKey(Icons.Rounded.Shuffle, tr("Shuffle", "Acak"), if (player?.shuffle == true) skin.text else dim, size = 26.dp) { player?.toggleShuffle() }
@@ -299,6 +301,7 @@ fun PlayerScreen(
             }
         }
         if (player != null) QueueSheet(skin, player, queueName, showQueue) { showQueue = false }
+        if (showCast) CastDialog(skin) { showCast = false }
     }
 }
 
