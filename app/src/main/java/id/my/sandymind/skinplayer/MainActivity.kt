@@ -26,6 +26,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import id.my.sandymind.skinplayer.playlist.PlaylistMatcher
 import id.my.sandymind.skinplayer.ui.ArtLyrics
 import id.my.sandymind.skinplayer.ui.SongSort
+import id.my.sandymind.skinplayer.ui.LocalFullScreen
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -296,8 +299,9 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(LocalIndonesian provides indonesian) {
                 MaterialTheme(colorScheme = if (current.dark) darkColorScheme() else lightColorScheme()) {
+                  CompositionLocalProvider(LocalFullScreen provides !classic) {
                     val eqStyle = eqOverride ?: current.eq.style
-                    val inLibrary = tracks.orEmpty().filter { it.folder.startsWith(libraryFolder, ignoreCase = true) }
+                    val inLibrary = remember(tracks, libraryFolder) { tracks.orEmpty().filter { it.folder.startsWith(libraryFolder, ignoreCase = true) } }
                     val navBar = @Composable {
                         NavBar(current, when (screen) { Screen.HOME -> NavTab.HOME; Screen.LIBRARY, Screen.PLAYLISTS -> NavTab.LIBRARY; else -> NavTab.PLAY }) {
                             screen = when (it) { NavTab.HOME -> Screen.HOME; NavTab.PLAY -> Screen.PLAYER; NavTab.LIBRARY -> if (classic) Screen.LIBRARY else libraryPage }
@@ -385,7 +389,7 @@ class MainActivity : ComponentActivity() {
                             }
                             // Home, Play and Library slide left and right; classic shows one at a time.
                             if (classic) tabPage(screen)
-                            else HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) {
+                            else HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) {
                                 if (it == 2 && libraryPage == Screen.PLAYLISTS) playlistPage() else tabPage(tabScreens[it])
                             }
                         }
@@ -425,6 +429,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     Popups(current)
+                  }
                 }
             }
         }

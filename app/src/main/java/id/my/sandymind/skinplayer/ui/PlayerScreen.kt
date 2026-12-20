@@ -117,12 +117,7 @@ fun PlayerScreen(
 
     SkinBackground(skin) {
         Column(
-            Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .skinBody(skin)
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+            Modifier.screenFrame(skin),
         ) {
             // Status line on the body, above the screen.
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {

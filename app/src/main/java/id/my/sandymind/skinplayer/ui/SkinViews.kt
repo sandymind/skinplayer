@@ -1,5 +1,7 @@
 package id.my.sandymind.skinplayer.ui
 
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -88,7 +90,7 @@ fun DrawScope.drawSkinBackground(skin: Skin, t: Float) {
 }
 
 /** The device body (or any skinned panel): brushed metal, frosted glass, or flat plastic. */
-fun Modifier.skinBody(skin: Skin, shape: Shape = RoundedCornerShape(36.dp)): Modifier {
+fun Modifier.skinBody(skin: Skin, shape: Shape = RoundedCornerShape(36.dp), edge: Boolean = true): Modifier {
     val fill = Brush.verticalGradient(if (skin.body.size == 1) listOf(skin.body[0], skin.body[0]) else skin.body)
     return when (skin.bodyStyle) {
         BodyStyle.METAL -> this
@@ -100,7 +102,7 @@ fun Modifier.skinBody(skin: Skin, shape: Shape = RoundedCornerShape(36.dp)): Mod
                 while (y < size.height) { drawLine(Color.White.copy(alpha = 0.025f), Offset(0f, y), Offset(size.width, y), 1f); y += 3f }
                 drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent), 0f, size.height * 0.25f))
             }
-            .border(1.5.dp, Brush.verticalGradient(listOf(skin.edge, skin.edge.copy(alpha = 0.2f))), shape)
+            .then(if (edge) Modifier.border(1.5.dp, Brush.verticalGradient(listOf(skin.edge, skin.edge.copy(alpha = 0.2f))), shape) else Modifier)
         BodyStyle.GLASS -> this
             .clip(shape)
             .background(fill)
@@ -108,9 +110,22 @@ fun Modifier.skinBody(skin: Skin, shape: Shape = RoundedCornerShape(36.dp)): Mod
                 drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.White.copy(alpha = 0.06f)),
                     Offset.Zero, Offset(size.width, size.height)))
             }
-            .border(1.2.dp, Brush.linearGradient(listOf(skin.edge, skin.edge.copy(alpha = 0.05f), skin.edge.copy(alpha = 0.5f))), shape)
-        BodyStyle.FLAT -> this.clip(shape).background(fill).border(1.dp, skin.edge, shape)
+            .then(if (edge) Modifier.border(1.2.dp, Brush.linearGradient(listOf(skin.edge, skin.edge.copy(alpha = 0.05f), skin.edge.copy(alpha = 0.5f))), shape) else Modifier)
+        BodyStyle.FLAT -> this.clip(shape).background(fill).then(if (edge) Modifier.border(1.dp, skin.edge, shape) else Modifier)
     }
+}
+
+/** true in the Home / Play / Library look: screens fill the display edge to edge, like a music app. */
+val LocalFullScreen = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** A screen's body: edge to edge with square corners in the new look, a rounded device on the background in the classic one. */
+@Composable
+fun Modifier.screenFrame(skin: Skin, ime: Boolean = false): Modifier {
+    val keyboard = if (ime) Modifier.imePadding() else Modifier
+    return if (LocalFullScreen.current)
+        fillMaxSize().skinBody(skin, androidx.compose.ui.graphics.RectangleShape, edge = false).systemBarsPadding().then(keyboard)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+    else fillMaxSize().systemBarsPadding().then(keyboard).padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)
 }
 
 /** The display window. */

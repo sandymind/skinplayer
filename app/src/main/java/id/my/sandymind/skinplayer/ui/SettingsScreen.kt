@@ -54,7 +54,7 @@ fun SettingsScreen(
         tracks.groupBy { it.folder }.toList().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })
     }
     SkinBackground(skin) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
+        Column(Modifier.screenFrame(skin)) {
             TitleBar(skin, tr("Settings", "Setelan"), null)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Line(skin, Icons.Rounded.Palette, "Skin", tr("Look and equalizer style", "Tampilan dan gaya equalizer"), onClick = onSkins)

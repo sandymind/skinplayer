@@ -47,7 +47,7 @@ fun AboutScreen(skin: Skin, version: String, indonesian: Boolean, onLanguage: (B
     val key = TextStyle(color = skin.keyText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
 
     SkinBackground(skin) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
+        Column(Modifier.screenFrame(skin)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("About", "Tentang"), style = TextStyle(color = skin.text, fontSize = 18.sp, fontWeight = FontWeight.Bold))
             }

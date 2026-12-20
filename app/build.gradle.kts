@@ -31,6 +31,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // Like release (shrunk, not debuggable, so as smooth), but signed with the local debug key
+        // to try on a phone. Not for publishing.
+        create("profile") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
 
     buildFeatures { compose = true; buildConfig = true }

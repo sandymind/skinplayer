@@ -86,7 +86,7 @@ fun HomeScreen(
     val section = TextStyle(color = skin.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
 
     SkinBackground(skin) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
+        Column(Modifier.screenFrame(skin)) {
             TitleBar(skin, "SkinPlayer", onSettings)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                 item {

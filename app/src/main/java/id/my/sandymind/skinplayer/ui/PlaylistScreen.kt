@@ -105,7 +105,7 @@ fun PlaylistScreen(
     fun played(t: Track) = PlayStats.get(t.uri.toString()).lastPlayed
 
     SkinBackground(skin) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
+        Column(Modifier.screenFrame(skin)) {
             TitleBar(skin, if (adding && open != null) tr("Add to ${open.name}", "Tambah ke ${open.name}") else open?.name ?: "Playlist", onSettings)
             Spacer(Modifier.height(10.dp))
 

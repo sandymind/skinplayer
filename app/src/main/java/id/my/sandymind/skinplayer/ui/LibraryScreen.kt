@@ -138,7 +138,7 @@ fun LibraryScreen(
     val folderName = folderLabel(folder)
 
     SkinBackground(skin) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
+        Column(Modifier.screenFrame(skin)) {
             TitleBar(skin, group?.let { if (tab == Tab.OTHERS) folderLabel(it) else it } ?: tr("Library", "Pustaka"), onSettings) {
                 Text("$shownCount", style = TextStyle(color = skin.text, fontSize = 13.sp, fontFamily = skin.font), modifier = Modifier.padding(end = 6.dp))
             }

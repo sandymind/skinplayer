@@ -94,8 +94,7 @@ fun TagScreen(
 
     SkinBackground(skin) {
         Column(
-            Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 10.dp)
-                .skinBody(skin).padding(16.dp)
+            Modifier.screenFrame(skin, ime = true)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

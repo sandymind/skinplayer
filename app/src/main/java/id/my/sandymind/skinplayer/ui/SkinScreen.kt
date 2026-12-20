@@ -51,7 +51,7 @@ fun SkinScreen(
     val text = TextStyle(color = skin.text)
     val key = TextStyle(color = skin.keyText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     SkinBackground(skin) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
+        Column(Modifier.screenFrame(skin)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Skin", style = text.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
             }
