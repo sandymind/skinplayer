@@ -17,6 +17,10 @@ By Sandy Mind, Palu.
   and cast (coming later) icons. Library: songs with covers; tabs for the library folder,
   playlists, favorites, podcasts, songs, artists, albums and other folders. Settings (top right):
   skin, library folder (Music/MediaTools by default), classic look, about.
+- Swipe left / right between Home, Play and Library. On Play, swipe up for the playlist being
+  played (or the songs coming next). Hold a playlist on Home to play it without opening it.
+- **Album-art mode** (disc icon on Play): the cover takes the equalizer's place, with lyrics under
+  it, no lyrics, or lyrics over a faded cover (lyrics icon switches).
 - **Classic look** (Settings): the original player with the 3×3 keypad.
 - Five built-in skins (Graphite, Clear Glass, Flow Glass, Lime LCD, Deep Blue) and
   import of your own skin as a `.zip`.

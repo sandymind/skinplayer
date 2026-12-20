@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -219,3 +223,40 @@ private fun Modifier.fadeEdges(part: Float): Modifier = if (part <= 0f) this els
             blendMode = BlendMode.DstIn,
         )
     }
+
+/** What album-art mode shows with the cover. */
+enum class ArtLyrics(val key: String) {
+    WITH_LYRICS("with"), ART_ONLY("only"), ON_ART("on");
+    fun next() = entries[(ordinal + 1) % entries.size]
+    companion object { fun of(s: String?) = entries.firstOrNull { it.key == s } ?: WITH_LYRICS }
+}
+
+@Composable
+fun artLyricsLabel(m: ArtLyrics) = when (m) {
+    ArtLyrics.WITH_LYRICS -> tr("Cover + lyrics", "Cover + lirik")
+    ArtLyrics.ART_ONLY -> tr("Cover only", "Cover saja")
+    ArtLyrics.ON_ART -> tr("Lyrics on cover", "Lirik di atas cover")
+}
+
+/** Album-art mode: the big cover where the equalizer was, with lyrics under it or over it. */
+@Composable
+fun ArtArea(skin: Skin, uri: String?, mode: ArtLyrics, link: RomaLyricsLink, position: () -> Long, modifier: Modifier = Modifier) {
+    val cover = @Composable { m: Modifier ->
+        AlbumArt(uri, m, 1024) { ArtPlaceholder(skin.lcdText, Modifier.fillMaxSize()) }
+    }
+    when (mode) {
+        ArtLyrics.ART_ONLY -> Box(modifier, contentAlignment = Alignment.Center) {
+            cover(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)))
+        }
+        ArtLyrics.WITH_LYRICS -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                cover(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)))
+            }
+            LyricsPanel(skin, link, position, 3, 15.sp, Modifier.fillMaxWidth())
+        }
+        ArtLyrics.ON_ART -> Box(modifier.clip(RoundedCornerShape(12.dp))) {
+            cover(Modifier.fillMaxSize().alpha(0.35f))
+            LyricsPanel(skin, link, position, 5, 15.sp, Modifier.fillMaxSize(), fill = true)
+        }
+    }
+}

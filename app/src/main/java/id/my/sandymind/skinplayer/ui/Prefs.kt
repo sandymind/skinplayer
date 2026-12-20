@@ -49,4 +49,12 @@ class Prefs(context: Context) {
     var libraryFolder: String
         get() = p.getString("libfolder", null) ?: "Music/MediaTools/"
         set(v) = p.edit { putString("libfolder", v) }
+
+    var artMode: Boolean
+        get() = p.getBoolean("artmode", false)
+        set(v) = p.edit { putBoolean("artmode", v) }
+
+    var artLyrics: ArtLyrics
+        get() = ArtLyrics.of(p.getString("artlyrics", null))
+        set(v) = p.edit { putString("artlyrics", v.key) }
 }

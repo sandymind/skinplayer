@@ -21,6 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Repeat
@@ -74,6 +78,13 @@ fun PlayerScreen(
     classic: Boolean = true,
     onSettings: () -> Unit = onAbout,
     navBar: @Composable () -> Unit = {},
+    /** Album-art mode: the cover takes the equalizer's place and the equalizer shrinks beside the title. */
+    artMode: Boolean = false,
+    artLyrics: ArtLyrics = ArtLyrics.WITH_LYRICS,
+    onArtMode: () -> Unit = {},
+    onCycleArtLyrics: () -> Unit = {},
+    /** The playlist being played, if any; swiping up lists it (otherwise the songs coming next). */
+    queueName: String? = null,
 ) {
     var clock by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -85,6 +96,7 @@ fun PlayerScreen(
     }
     // Briefly show the equalizer style's name on the LCD when it changes.
     var eqLabelUntil by remember { mutableStateOf(0L) }
+    var showQueue by remember { mutableStateOf(false) }
     // And the lyrics layout's name, now that there are six to step through.
     var lyricsLabelUntil by remember { mutableStateOf(0L) }
     var now by remember { mutableStateOf(0L) }
@@ -117,7 +129,10 @@ fun PlayerScreen(
             }
             Spacer(Modifier.height(10.dp))
 
-            LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
+            LcdBox(skin, Modifier.fillMaxWidth().weight(1f).then(if (classic) Modifier else Modifier.pointerInput(Unit) {
+                var dy = 0f
+                detectVerticalDragGestures(onDragStart = { dy = 0f }, onDragEnd = { if (dy < -120f) showQueue = true }) { _, d -> dy += d }
+            })) {
                 Column(Modifier.fillMaxSize()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -141,7 +156,11 @@ fun PlayerScreen(
                     // Cover next to the title; tapping it opens the tag editor.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val hasSong = player?.mediaId != null
-                        AlbumArt(
+                        if (artMode) Box(
+                            Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(skin.lcdText.copy(alpha = 0.08f))
+                                .clickable { onCycleEq(); eqLabelUntil = System.currentTimeMillis() + 1200 }.padding(4.dp)
+                        ) { Visualizer(skin.eq, eqStyle, player?.playing == true, skin.lcdText, Modifier.fillMaxSize()) }
+                        else AlbumArt(
                             player?.mediaId,
                             Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = hasSong, onClick = onArt),
@@ -172,13 +191,14 @@ fun PlayerScreen(
                                 onCycleEq(); eqLabelUntil = System.currentTimeMillis() + 1200
                             }
                     ) {
-                        VisualizerArea(
+                        if (artMode) ArtArea(skin, player?.mediaId, artLyrics, link, { player?.positionNow() ?: 0L }, Modifier.fillMaxSize())
+                        else VisualizerArea(
                             skin, eqStyle, player?.playing == true, lyricsMode, link,
                             position = { player?.positionNow() ?: 0L }, lines = 5, textSize = 15.sp,
                             landscape = false, modifier = Modifier.fillMaxSize(),
                         )
                         if (lyricsLabelUntil > now) Text(
-                            lyricsModeLabel(lyricsMode).uppercase(),
+                            (if (artMode) artLyricsLabel(artLyrics) else lyricsModeLabel(lyricsMode)).uppercase(),
                             style = lcd.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                             modifier = Modifier.align(Alignment.TopStart),
                         )
@@ -209,8 +229,12 @@ fun PlayerScreen(
                 val dim = skin.text.copy(alpha = 0.45f)
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     IconKey(if (favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline, tr("Favorite", "Favorit"), skin.text, size = 24.dp, onClick = onFavorite)
-                    IconKey(Icons.Rounded.Lyrics, tr("Lyrics", "Lirik"), if (lyricsMode != LyricsMode.OFF) skin.text else dim, size = 24.dp) {
-                        onCycleLyrics(); lyricsLabelUntil = System.currentTimeMillis() + 1500
+                    val lyricsOn = if (artMode) artLyrics != ArtLyrics.ART_ONLY else lyricsMode != LyricsMode.OFF
+                    IconKey(Icons.Rounded.Lyrics, tr("Lyrics", "Lirik"), if (lyricsOn) skin.text else dim, size = 24.dp) {
+                        if (artMode) onCycleArtLyrics() else onCycleLyrics(); lyricsLabelUntil = System.currentTimeMillis() + 1500
+                    }
+                    IconKey(Icons.Rounded.Album, tr("Album art", "Album art"), if (artMode) skin.text else dim, size = 24.dp) {
+                        onArtMode(); lyricsLabelUntil = System.currentTimeMillis() + 1500
                     }
                     IconKey(Icons.Rounded.Fullscreen, tr("Full screen", "Layar penuh"), skin.text, size = 26.dp, onClick = onFullscreen)
                     // Casting comes later; the key is there but off.
@@ -265,6 +289,7 @@ fun PlayerScreen(
             }
             }
         }
+        if (player != null) QueueSheet(skin, player, queueName, showQueue) { showQueue = false }
     }
 }
 

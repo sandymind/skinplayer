@@ -62,6 +62,13 @@ import id.my.sandymind.skinplayer.ui.NavBar
 import id.my.sandymind.skinplayer.ui.NavTab
 import id.my.sandymind.skinplayer.ui.SettingsScreen
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import id.my.sandymind.skinplayer.playlist.PlaylistMatcher
+import id.my.sandymind.skinplayer.ui.ArtLyrics
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import id.my.sandymind.skinplayer.ui.DialogKey
 import id.my.sandymind.skinplayer.ui.DialogKeys
 import id.my.sandymind.skinplayer.ui.DialogText
@@ -124,6 +131,10 @@ class MainActivity : ComponentActivity() {
     private var favorites by mutableStateOf<Set<Long>>(emptySet())
     private var addFolder by mutableStateOf<String?>(null)
     private var classic by mutableStateOf(false)
+    private var artMode by mutableStateOf(false)
+    private var artLyrics by mutableStateOf(ArtLyrics.WITH_LYRICS)
+    /** Name of the playlist being played; null when the queue came from elsewhere. */
+    private var queueName by mutableStateOf<String?>(null)
     private var libraryFolder by mutableStateOf("Music/MediaTools/")
     // Where sub-screens return to.
     private var playlistsFrom = Screen.PLAYER
@@ -222,6 +233,8 @@ class MainActivity : ComponentActivity() {
         favorites = prefs.favorites
         addFolder = prefs.addFolder
         classic = prefs.classicUi
+        artMode = prefs.artMode
+        artLyrics = prefs.artLyrics
         libraryFolder = prefs.libraryFolder
         screen = if (classic) Screen.PLAYER else Screen.HOME
         loadSkins()
@@ -262,7 +275,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(screen) { applyFullscreen(screen == Screen.FULL) }
 
             // Follow RomaLyrics while its lyrics are on screen, and keep its own notch closed meanwhile.
-            val showingLyrics = lyricsMode != LyricsMode.OFF && resumed && lyrics.available &&
+            val lyricsOn = if (artMode && !classic) artLyrics != ArtLyrics.ART_ONLY else lyricsMode != LyricsMode.OFF
+            val showingLyrics = lyricsOn && resumed && lyrics.available &&
                 (screen == Screen.PLAYER || screen == Screen.FULL)
             LaunchedEffect(showingLyrics, player?.title) {
                 if (!showingLyrics) { lyrics.stop(); return@LaunchedEffect }
@@ -286,48 +300,72 @@ class MainActivity : ComponentActivity() {
                     val showPlaylist = { id: String -> openPlaylist = id; playlistsFrom = screen; screen = Screen.PLAYLISTS }
                     // Without the classic keypad, Back from Play or Library goes Home.
                     BackHandler(enabled = !classic && (screen == Screen.PLAYER || screen == Screen.LIBRARY)) { screen = Screen.HOME }
+                    val tabScreens = listOf(Screen.HOME, Screen.PLAYER, Screen.LIBRARY)
+                    val pager = rememberPagerState(tabScreens.indexOf(screen).coerceAtLeast(0)) { 3 }
+                    LaunchedEffect(screen) {
+                        val at = tabScreens.indexOf(screen)
+                        if (at >= 0 && pager.currentPage != at) pager.animateScrollToPage(at)
+                    }
+                    LaunchedEffect(pager) {
+                        snapshotFlow { pager.settledPage }.collect { if (!classic && screen in tabScreens) screen = tabScreens[it] }
+                    }
                     when (screen) {
-                        Screen.HOME -> HomeScreen(
-                            skin = current, tracks = inLibrary, playlists = playlists,
-                            onPlay = { list, i -> player?.play(list, i) },
-                            onShuffleAll = { player?.play(inLibrary.shuffled(), 0) },
-                            onOpenPlaylist = showPlaylist, onSettings = openSettings, navBar = navBar,
-                        )
-                        Screen.PLAYER -> PlayerScreen(
-                            skin = current, player = player, eqStyle = eqStyle,
-                            onCycleEq = { setEq(eqStyle.next(), current) },
-                            startList = { tracks.orEmpty().filter { it.fromMediaTools }.ifEmpty { tracks.orEmpty() } },
-                            onLibrary = { screen = Screen.LIBRARY },
-                            onPlaylists = { playlistsFrom = screen; screen = Screen.PLAYLISTS },
-                            lyricsMode = lyricsMode, onCycleLyrics = { cycleLyrics() }, link = lyrics,
-                            onFullscreen = { screen = Screen.FULL },
-                            onArt = { currentTrack()?.let { openTags(it, Screen.PLAYER) } },
-                            favorite = currentTrack()?.id in favorites,
-                            onFavorite = { currentTrack()?.let { toggleFavorite(it) } },
-                            onAddToPlaylist = { currentTrack()?.let { popup = Popup.AddTo(it) } },
-                            onSkins = { skinMessage = null; skinsFrom = Screen.PLAYER; screen = Screen.SKINS },
-                            onAbout = openSettings,
-                            classic = classic, navBar = navBar,
-                        )
+                        Screen.HOME, Screen.PLAYER, Screen.LIBRARY -> {
+                            val tabPage: @Composable (Screen) -> Unit = { page ->
+                                when (page) {
+                            Screen.HOME -> HomeScreen(
+                                currentId = player?.mediaId, playing = player?.playing == true, onToggle = { player?.toggle() },
+                                onPlayPlaylist = { p -> playPlaylist(p) },
+                                skin = current, tracks = inLibrary, playlists = playlists,
+                                onPlay = { list, i -> playFrom(list, i) },
+                                onShuffleAll = { playFrom(inLibrary.shuffled(), 0) },
+                                onOpenPlaylist = showPlaylist, onSettings = openSettings, navBar = navBar,
+                            )
+                            Screen.PLAYER -> PlayerScreen(
+                                skin = current, player = player, eqStyle = eqStyle,
+                                onCycleEq = { setEq(eqStyle.next(), current) },
+                                startList = { tracks.orEmpty().filter { it.fromMediaTools }.ifEmpty { tracks.orEmpty() } },
+                                onLibrary = { screen = Screen.LIBRARY },
+                                onPlaylists = { playlistsFrom = screen; screen = Screen.PLAYLISTS },
+                                lyricsMode = lyricsMode, onCycleLyrics = { cycleLyrics() }, link = lyrics,
+                                onFullscreen = { screen = Screen.FULL },
+                                onArt = { currentTrack()?.let { openTags(it, Screen.PLAYER) } },
+                                favorite = currentTrack()?.id in favorites,
+                                onFavorite = { currentTrack()?.let { toggleFavorite(it) } },
+                                onAddToPlaylist = { currentTrack()?.let { popup = Popup.AddTo(it) } },
+                                onSkins = { skinMessage = null; skinsFrom = Screen.PLAYER; screen = Screen.SKINS },
+                                onAbout = openSettings,
+                                classic = classic, navBar = navBar,
+                                artMode = artMode, artLyrics = artLyrics, queueName = queueName,
+                                onArtMode = { artMode = !artMode; prefs.artMode = artMode },
+                                onCycleArtLyrics = { artLyrics = artLyrics.next(); prefs.artLyrics = artLyrics },
+                            )
+                            Screen.LIBRARY -> LibraryScreen(
+                                skin = current, tracks = tracks, folder = libraryFolder, hasPermission = hasPermission, currentId = player?.mediaId,
+                                playing = player?.playing == true, favorites = favorites, playlists = playlists,
+                                initialTab = prefs.libraryTab, onTab = { prefs.libraryTab = it },
+                                onAskPermission = { askPermissions.launch(arrayOf(audioPermission)) },
+                                // Stay in the list: the row shows what plays, so picking the next song is one tap.
+                                onPlay = { list, i -> playFrom(list, i) },
+                                onToggle = { player?.toggle() },
+                                onTrackMenu = { popup = Popup.TrackMenu(it) },
+                                onOpenPlaylist = showPlaylist,
+                                onManagePlaylists = { openPlaylist = null; playlistsFrom = screen; screen = Screen.PLAYLISTS },
+                                onSettings = if (classic) null else openSettings,
+                                onBack = if (classic) ({ screen = Screen.PLAYER }) else null,
+                                navBar = if (classic) null else navBar,
+                            )
+                                    else -> {}
+                                }
+                            }
+                            // Home, Play and Library slide left and right; classic shows one at a time.
+                            if (classic) tabPage(screen)
+                            else HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { tabPage(tabScreens[it]) }
+                        }
                         Screen.FULL -> FullscreenScreen(
                             skin = current, player = player, eqStyle = eqStyle, onCycleEq = { setEq(eqStyle.next(), current) },
                             lyricsMode = lyricsMode, onCycleLyrics = { cycleLyrics() }, link = lyrics,
                             onRotate = { rotate() }, onExit = { screen = Screen.PLAYER },
-                        )
-                        Screen.LIBRARY -> LibraryScreen(
-                            skin = current, tracks = tracks, folder = libraryFolder, hasPermission = hasPermission, currentId = player?.mediaId,
-                            playing = player?.playing == true, favorites = favorites, playlists = playlists,
-                            initialTab = prefs.libraryTab, onTab = { prefs.libraryTab = it },
-                            onAskPermission = { askPermissions.launch(arrayOf(audioPermission)) },
-                            // Stay in the list: the row shows what plays, so picking the next song is one tap.
-                            onPlay = { list, i -> player?.play(list, i) },
-                            onToggle = { player?.toggle() },
-                            onTrackMenu = { popup = Popup.TrackMenu(it) },
-                            onOpenPlaylist = showPlaylist,
-                            onManagePlaylists = { openPlaylist = null; playlistsFrom = screen; screen = Screen.PLAYLISTS },
-                            onSettings = if (classic) null else openSettings,
-                            onBack = if (classic) ({ screen = Screen.PLAYER }) else null,
-                            navBar = if (classic) null else navBar,
                         )
                         Screen.PLAYLISTS -> PlaylistScreen(
                             skin = current, playlists = playlists, tracks = tracks.orEmpty(), currentId = player?.mediaId,
@@ -430,6 +468,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Plays [list] from [i]; [name] is the playlist it comes from, for the swipe-up list on Play. */
+    private fun playFrom(list: List<Track>, i: Int, name: String? = null) {
+        queueName = name
+        player?.play(list, i)
+    }
+
+    private fun playPlaylist(p: Playlist) {
+        val found = PlaylistMatcher(tracks.orEmpty()).let { m -> p.items.mapNotNull { m.find(it) } }
+        if (found.isEmpty()) toast(if (indonesian) "Tidak ada lagu playlist ini di HP." else "None of these songs are on this phone.")
+        else playFrom(found, 0, p.name)
+    }
+
     private fun playlistActions() = PlaylistActions(
         create = { name, items ->
             val p = Playlist(PlaylistStore.newId(), name, items)
@@ -439,7 +489,7 @@ class MainActivity : ComponentActivity() {
         add = { p, t -> savePlaylists(playlists.map { if (it.id == p.id) it.copy(items = it.items + t.toItem()) else it }) },
         removeItem = { p, i -> savePlaylists(playlists.map { if (it.id == p.id) it.copy(items = it.items.filterIndexed { j, _ -> j != i }) else it }) },
         // Like the library, playing stays on the list.
-        play = { list, i -> if (list.isNotEmpty()) player?.play(list, i.coerceAtLeast(0)) },
+        play = { list, i -> if (list.isNotEmpty()) playFrom(list, i.coerceAtLeast(0), playlists.firstOrNull { it.id == openPlaylist }?.name) },
         toggle = { player?.toggle() },
         // Like downloading, importing goes through MediaTools: the Play build shows neither.
         importLink = if (BuildConfig.DOWNLOADS && mediaToolsCanImport) { link ->

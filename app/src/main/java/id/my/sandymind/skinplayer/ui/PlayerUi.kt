@@ -65,6 +65,14 @@ class PlayerUi(private val c: MediaController) : Player.Listener {
 
     fun pause() = c.pause()
 
+    /** The queue as it plays (shuffle order aside): title, artist and mediaId per item. */
+    fun queue(): List<Triple<String, String, String>> = (0 until c.mediaItemCount).map { i ->
+        val m = c.getMediaItemAt(i)
+        Triple(m.mediaMetadata.title?.toString().orEmpty(), m.mediaMetadata.artist?.toString().orEmpty(), m.mediaId)
+    }
+
+    fun playAt(index: Int) { c.seekTo(index, 0L); c.play() }
+
     /** Drops a deleted song from the queue. */
     fun removeById(mediaId: String) {
         for (i in c.mediaItemCount - 1 downTo 0) if (c.getMediaItemAt(i).mediaId == mediaId) c.removeMediaItem(i)

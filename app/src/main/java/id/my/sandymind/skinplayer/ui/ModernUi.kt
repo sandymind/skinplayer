@@ -98,9 +98,9 @@ fun Mosaic(skin: Skin, uris: List<String>, size: Dp) {
 
 /** A song in a sideways row: cover with title and artist under it. */
 @Composable
-fun SongCard(skin: Skin, t: Track, onClick: () -> Unit, size: Dp = 132.dp) {
+fun SongCard(skin: Skin, t: Track, onClick: () -> Unit, size: Dp = 132.dp, now: Boolean? = null) {
     Column(Modifier.width(size).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)) {
-        Cover(skin, t.uri.toString(), size, 320)
+        Box { Cover(skin, t.uri.toString(), size, 320); CoverBars(now) }
         Spacer(Modifier.height(6.dp))
         Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = skin.text, fontSize = 13.sp, fontWeight = FontWeight.Bold))
         Text(t.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = skin.text.copy(alpha = 0.7f), fontSize = 12.sp))

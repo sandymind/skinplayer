@@ -2,6 +2,11 @@ package id.my.sandymind.skinplayer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +55,10 @@ fun HomeScreen(
     tracks: List<Track>,
     playlists: List<Playlist>,
     onPlay: (List<Track>, Int) -> Unit,
+    currentId: String?,
+    playing: Boolean,
+    onToggle: () -> Unit,
+    onPlayPlaylist: (Playlist) -> Unit,
     onShuffleAll: () -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onSettings: () -> Unit,
@@ -70,6 +79,10 @@ fun HomeScreen(
         tracks.filter { it.genre.isNotBlank() }.groupBy { it.genre }.toList().sortedByDescending { it.second.size }.take(4)
     }
     val matcher = remember(tracks) { PlaylistMatcher(tracks) }
+    // Tapping the song that is playing pauses / resumes it instead of restarting it.
+    val play = { list: List<Track>, i: Int -> if (list[i].uri.toString() == currentId) onToggle() else onPlay(list, i) }
+    val now = NowPlaying(currentId, playing)
+    var held by remember { mutableStateOf<Playlist?>(null) }
     val section = TextStyle(color = skin.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
 
     SkinBackground(skin) {
@@ -80,16 +93,16 @@ fun HomeScreen(
                     Text(tr("Recently added", "Baru ditambahkan"), style = section)
                     Spacer(Modifier.height(8.dp))
                     if (tracks.isEmpty()) Text(tr("No songs in the library folder yet.", "Belum ada lagu di folder pustaka."), style = section.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal))
-                    else NewestGrid(skin, newest, { onPlay(newest, it) }, onShuffleAll)
+                    else NewestGrid(skin, newest, now, { play(newest, it) }, onShuffleAll)
                 }
-                if (most.isNotEmpty()) item { CardRow(skin, tr("Most played", "Paling sering diputar"), most, onPlay) }
+                if (most.isNotEmpty()) item { CardRow(skin, tr("Most played", "Paling sering diputar"), most, now, play) }
                 if (playlists.isNotEmpty()) item {
                     Text("Playlist", style = section)
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(playlists, key = { it.id }) { p ->
                             val found = p.items.mapNotNull { matcher.find(it) }
-                            Column(Modifier.width(132.dp).clip(RoundedCornerShape(8.dp)).clickable { onOpenPlaylist(p.id) }) {
+                            Column(Modifier.width(132.dp).clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClick = { held = p }) { onOpenPlaylist(p.id) }) {
                                 Mosaic(skin, found.take(4).map { it.uri.toString() }, 132.dp)
                                 Spacer(Modifier.height(6.dp))
                                 Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = skin.text, fontSize = 13.sp, fontWeight = FontWeight.Bold))
@@ -98,17 +111,38 @@ fun HomeScreen(
                         }
                     }
                 }
-                genres.forEach { (g, list) -> item(key = "genre-$g") { CardRow(skin, g, list, onPlay) } }
-                if (tracks.size > 5) item { CardRow(skin, tr("Forgotten songs", "Lagu terlupakan"), forgotten, onPlay) }
+                genres.forEach { (g, list) -> item(key = "genre-$g") { CardRow(skin, g, list, now, play) } }
+                if (tracks.size > 5) item { CardRow(skin, tr("Forgotten songs", "Lagu terlupakan"), forgotten, now, play) }
             }
             navBar()
         }
+    }
+    held?.let { p ->
+        SkinDialog(skin, p.name, { held = null }) {
+            DialogKey(skin, tr("Play playlist", "Putar playlist"), { onPlayPlaylist(p); held = null })
+            DialogKey(skin, tr("Open", "Buka"), { onOpenPlaylist(p.id); held = null })
+        }
+    }
+}
+
+/** Which song plays, for the bars drawn over its cover. */
+data class NowPlaying(val id: String?, val playing: Boolean) {
+    fun of(t: Track?): Boolean? = if (t != null && t.uri.toString() == id) playing else null
+}
+
+/** The moving bars in the middle of a cover, on a dark disc so they show on any picture. */
+@Composable
+fun BoxScope.CoverBars(state: Boolean?) {
+    if (state == null) return
+    Box(Modifier.align(Alignment.Center).size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+        NowPlayingBars(androidx.compose.ui.graphics.Color.White, state, Modifier.size(22.dp))
     }
 }
 
 /** Five newest covers and the dice, 3 × 2. */
 @Composable
-private fun NewestGrid(skin: Skin, newest: List<Track>, onPlay: (Int) -> Unit, onDice: () -> Unit) {
+private fun NewestGrid(skin: Skin, newest: List<Track>, now: NowPlaying, onPlay: (Int) -> Unit, onDice: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (r in 0 until 2) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (c in 0 until 3) {
@@ -129,6 +163,7 @@ private fun NewestGrid(skin: Skin, newest: List<Track>, onPlay: (Int) -> Unit, o
                             modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
                                 .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)).padding(horizontal = 6.dp, vertical = 3.dp),
                         )
+                        CoverBars(now.of(t))
                     }
                 }
             }
@@ -137,12 +172,12 @@ private fun NewestGrid(skin: Skin, newest: List<Track>, onPlay: (Int) -> Unit, o
 }
 
 @Composable
-private fun CardRow(skin: Skin, title: String, list: List<Track>, onPlay: (List<Track>, Int) -> Unit) {
+private fun CardRow(skin: Skin, title: String, list: List<Track>, now: NowPlaying, onPlay: (List<Track>, Int) -> Unit) {
     Column {
         Text(title, style = TextStyle(color = skin.text, fontSize = 17.sp, fontWeight = FontWeight.Bold))
         Spacer(Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(list.size) { i -> SongCard(skin, list[i], { onPlay(list, i) }) }
+            items(list.size) { i -> SongCard(skin, list[i], { onPlay(list, i) }, now = now.of(list[i])) }
         }
     }
 }
