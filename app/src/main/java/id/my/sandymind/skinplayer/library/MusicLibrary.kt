@@ -18,6 +18,9 @@ data class Track(
     val sizeBytes: Long,
     /** When the file landed on the phone (seconds), for "newest first". */
     val dateAdded: Long = 0,
+    /** From the file's tags; Android 11+ only. */
+    val genre: String = "",
+    val podcast: Boolean = false,
 ) {
     val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
     val artUri: Uri get() = ContentUris.withAppendedId(ALBUM_ART, albumId)
@@ -56,12 +59,12 @@ object MusicLibrary {
         val cols = arrayOf(
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.RELATIVE_PATH, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.DATE_ADDED,
-        )
+            MediaStore.Audio.Media.RELATIVE_PATH, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.DATE_ADDED, MediaStore.Audio.Media.IS_PODCAST,
+        ) + (if (android.os.Build.VERSION.SDK_INT >= 30) arrayOf(MediaStore.Audio.Media.GENRE) else emptyArray())
         val out = ArrayList<Track>()
         context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cols,
-            "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 10000",
+            "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.IS_PODCAST} != 0) AND ${MediaStore.Audio.Media.DURATION} >= 10000",
             null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE",
         )?.use { c ->
             while (c.moveToNext()) {
@@ -75,6 +78,8 @@ object MusicLibrary {
                     folder = c.getString(6) ?: "",
                     sizeBytes = c.getLong(7),
                     dateAdded = c.getLong(8),
+                    podcast = c.getInt(9) != 0,
+                    genre = if (cols.size > 10) c.getString(10)?.takeIf { it.isNotBlank() && it != UNKNOWN } ?: "" else "",
                 )
             }
         }

@@ -19,6 +19,18 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +70,10 @@ fun PlayerScreen(
     onAddToPlaylist: () -> Unit,
     onSkins: () -> Unit,
     onAbout: () -> Unit,
+    /** false: the Home / Play / Library look, with [navBar] at the bottom and no keypad. */
+    classic: Boolean = true,
+    onSettings: () -> Unit = onAbout,
+    navBar: @Composable () -> Unit = {},
 ) {
     var clock by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -97,6 +113,7 @@ fun PlayerScreen(
                 Text("SKINPLAYER", style = body.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp))
                 Spacer(Modifier.weight(1f))
                 Text(clock, style = body.copy(fontSize = 12.sp, fontFamily = skin.font))
+                if (!classic) IconKey(Icons.Rounded.Settings, tr("Settings", "Setelan"), skin.text, size = 22.dp, box = 36.dp, onClick = onSettings)
             }
             Spacer(Modifier.height(10.dp))
 
@@ -144,7 +161,7 @@ fun PlayerScreen(
                         }
                         if (hasSong) {
                             Spacer(Modifier.width(6.dp))
-                            LcdIcon(if (favorite) Glyph.STAR else Glyph.STAR_OPEN, skin.lcdText, onFavorite)
+                            if (classic) LcdIcon(if (favorite) Glyph.STAR else Glyph.STAR_OPEN, skin.lcdText, onFavorite)
                             LcdIcon(Glyph.PLUS, skin.lcdText, onAddToPlaylist)
                         }
                     }
@@ -187,6 +204,30 @@ fun PlayerScreen(
                 }
             }
 
+            if (!classic) {
+                // Small switches above the transport, then the transport itself, like a music app.
+                val dim = skin.text.copy(alpha = 0.45f)
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    IconKey(if (favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline, tr("Favorite", "Favorit"), skin.text, size = 24.dp, onClick = onFavorite)
+                    IconKey(Icons.Rounded.Lyrics, tr("Lyrics", "Lirik"), if (lyricsMode != LyricsMode.OFF) skin.text else dim, size = 24.dp) {
+                        onCycleLyrics(); lyricsLabelUntil = System.currentTimeMillis() + 1500
+                    }
+                    IconKey(Icons.Rounded.Fullscreen, tr("Full screen", "Layar penuh"), skin.text, size = 26.dp, onClick = onFullscreen)
+                    // Casting comes later; the key is there but off.
+                    IconKey(Icons.Rounded.Cast, "Cast", skin.text, size = 22.dp, enabled = false) {}
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    IconKey(Icons.Rounded.Shuffle, tr("Shuffle", "Acak"), if (player?.shuffle == true) skin.text else dim, size = 26.dp) { player?.toggleShuffle() }
+                    IconKey(Icons.Rounded.SkipPrevious, tr("Previous", "Sebelumnya"), skin.text, size = 36.dp, box = 56.dp) { player?.previous() }
+                    SkinKey(skin, { player?.toggle(startList) }, Modifier.size(68.dp), round = true, lit = player?.playing == true) {
+                        GlyphIcon(if (player?.playing == true) Glyph.PAUSE else Glyph.PLAY, skin.keyText, 26.dp)
+                    }
+                    IconKey(Icons.Rounded.SkipNext, tr("Next", "Berikutnya"), skin.text, size = 36.dp, box = 56.dp) { player?.next() }
+                    IconKey(if (player?.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, tr("Repeat", "Ulang"),
+                        if (player?.repeat != Player.REPEAT_MODE_OFF) skin.text else dim, size = 26.dp) { player?.cycleRepeat() }
+                }
+                navBar()
+            } else {
             Spacer(Modifier.height(14.dp))
             // Transport keys.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -213,7 +254,7 @@ fun PlayerScreen(
                 listOf(
                     Triple(tr("Full screen", "Layar penuh"), onFullscreen, false),
                     Triple("Skin", onSkins, false),
-                    Triple(tr("About", "Tentang"), onAbout, false),
+                    Triple(tr("Settings", "Setelan"), onAbout, false),
                 ),
             )
             rows.forEachIndexed { r, row ->
@@ -221,6 +262,7 @@ fun PlayerScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { (label, action, lit) -> SoftKey(skin, label, key, action, Modifier.weight(1f), lit = lit) }
                 }
+            }
             }
         }
     }

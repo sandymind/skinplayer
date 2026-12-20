@@ -21,10 +21,12 @@ import id.my.sandymind.skinplayer.skin.Skin
  * is held in one hand. The tabs scroll sideways when they don't fit.
  */
 @Composable
-fun BottomBar(skin: Skin, onBack: () -> Unit, content: @Composable RowScope.() -> Unit = {}) {
+fun BottomBar(skin: Skin, onBack: (() -> Unit)?, content: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        SkinKey(skin, onBack, Modifier.size(48.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
-        Spacer(Modifier.width(10.dp))
+        if (onBack != null) {
+            SkinKey(skin, onBack, Modifier.size(48.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
+            Spacer(Modifier.width(10.dp))
+        }
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content,

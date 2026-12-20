@@ -2,9 +2,7 @@ package id.my.sandymind.skinplayer.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +16,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -34,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,18 +46,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.my.sandymind.skinplayer.library.Track
 import id.my.sandymind.skinplayer.library.formatSize
+import id.my.sandymind.skinplayer.playlist.Playlist
+import id.my.sandymind.skinplayer.playlist.PlaylistMatcher
 import id.my.sandymind.skinplayer.skin.Skin
 
-private enum class Tab { MEDIATOOLS, FAVORITES, SONGS, ARTISTS, ALBUMS }
+private enum class Tab { FOLDER, PLAYLISTS, FAVORITES, PODCASTS, SONGS, ARTISTS, ALBUMS, OTHERS }
 
+/**
+ * The library. Every tab but "Others" reads only the library folder (Music/MediaTools unless
+ * changed in settings); "Others" lists the other folders that hold audio.
+ */
 @Composable
 fun LibraryScreen(
     skin: Skin,
     tracks: List<Track>?,
+    folder: String,
     hasPermission: Boolean,
     currentId: String?,
     playing: Boolean,
     favorites: Set<Long>,
+    playlists: List<Playlist>,
     initialTab: String,
     onTab: (String) -> Unit,
     onAskPermission: () -> Unit,
@@ -60,108 +73,116 @@ fun LibraryScreen(
     onPlay: (List<Track>, Int) -> Unit,
     onToggle: () -> Unit,
     onTrackMenu: (Track) -> Unit,
-    onBack: () -> Unit,
+    onOpenPlaylist: (String) -> Unit,
+    onManagePlaylists: () -> Unit,
+    onSettings: (() -> Unit)?,
+    /** Classic look only: a back key in the bottom bar. */
+    onBack: (() -> Unit)?,
+    navBar: (@Composable () -> Unit)?,
 ) {
-    var tab by rememberSaveable { mutableStateOf(Tab.entries.firstOrNull { it.name == initialTab } ?: Tab.MEDIATOOLS) }
+    var tab by rememberSaveable { mutableStateOf(Tab.entries.firstOrNull { it.name == initialTab } ?: Tab.FOLDER) }
     var group by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    BackHandler { if (group != null) group = null else onBack() }
+    BackHandler(enabled = group != null || onBack != null) { if (group != null) group = null else onBack?.invoke() }
 
     val lcd = TextStyle(color = skin.lcdText, fontFamily = skin.font)
     val key = TextStyle(color = skin.keyText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     val all = tracks.orEmpty()
+    val inLib = remember(all, folder) { all.filter { it.folder.startsWith(folder, ignoreCase = true) } }
     val q = query.trim()
-    val filtered = remember(all, q) {
-        if (q.isEmpty()) all else all.filter {
-            it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true)
-        }
+    fun List<Track>.search() = if (q.isEmpty()) this else filter {
+        it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true)
     }
     var shownCount by remember { mutableStateOf(0) }
     val unknownArtist = tr("Unknown artist", "Artis tak dikenal")
     val unknownAlbum = tr("Unknown album", "Album tak dikenal")
+    val folderName = folderLabel(folder)
 
     SkinBackground(skin) {
-        Column(
-            Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)
-                .skinBody(skin).padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    group ?: tr("Library", "Pustaka"), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = skin.text, fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                    modifier = Modifier.weight(1f),
-                )
-                Text("$shownCount", style = TextStyle(color = skin.text, fontSize = 13.sp, fontFamily = skin.font))
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
+            TitleBar(skin, group?.let { if (tab == Tab.OTHERS) folderLabel(it) else it } ?: tr("Library", "Pustaka"), onSettings) {
+                Text("$shownCount", style = TextStyle(color = skin.text, fontSize = 13.sp, fontFamily = skin.font), modifier = Modifier.padding(end = 6.dp))
             }
-            Spacer(Modifier.height(12.dp))
-            val tabs = @Composable {
-                Tab.entries.forEach { t ->
-                    val label = when (t) {
-                        Tab.MEDIATOOLS -> "MediaTools"; Tab.FAVORITES -> tr("★ Favorites", "★ Favorit"); Tab.SONGS -> tr("Songs", "Lagu")
-                        Tab.ARTISTS -> tr("Artists", "Artis"); Tab.ALBUMS -> "Album"
-                    }
-                    SkinKey(skin, { tab = t; group = null; onTab(t.name) }, Modifier.height(38.dp), lit = tab == t) {
-                        Text(label, style = if (tab == t) key.copy(color = skin.keyLit) else key, modifier = Modifier.padding(horizontal = 16.dp))
-                    }
-                }
-            }
+            Spacer(Modifier.height(10.dp))
             LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
                 Column(Modifier.fillMaxSize()) {
-                    // Search line, drawn as part of the display.
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(skin.lcdText.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                        if (query.isEmpty()) Text(tr("Search…", "Cari…"), style = lcd.copy(fontSize = 14.sp, color = skin.lcdText.copy(alpha = 0.5f)))
-                        BasicTextField(
-                            query, { query = it }, singleLine = true,
-                            textStyle = lcd.copy(fontSize = 14.sp), cursorBrush = SolidColor(skin.lcdText),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                    if (tab != Tab.PLAYLISTS) {
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(skin.lcdText.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            if (query.isEmpty()) Text(tr("Search…", "Cari…"), style = lcd.copy(fontSize = 14.sp, color = skin.lcdText.copy(alpha = 0.5f)))
+                            BasicTextField(query, { query = it }, singleLine = true, textStyle = lcd.copy(fontSize = 14.sp),
+                                cursorBrush = SolidColor(skin.lcdText), modifier = Modifier.fillMaxWidth())
+                        }
+                        Spacer(Modifier.height(8.dp))
                     }
-                    Spacer(Modifier.height(8.dp))
                     when {
                         !hasPermission -> Message(lcd, tr("Allow access to your music to see your songs.", "Izinkan akses ke musik agar lagu Anda tampil."),
                             tr("Allow", "Izinkan"), skin, onAskPermission)
                         tracks == null -> Message(lcd, tr("Reading your music…", "Membaca musik…"))
+                        tab == Tab.PLAYLISTS -> {
+                            val matcher = remember(all) { PlaylistMatcher(all) }
+                            SideEffect { shownCount = playlists.size }
+                            LazyColumn(Modifier.fillMaxSize()) {
+                                item {
+                                    ArtRow(skin, { IconTile(skin, Icons.Rounded.Add) }, tr("New / import playlist", "Playlist baru / impor"), "", onClick = onManagePlaylists)
+                                }
+                                items(playlists, key = { it.id }) { p ->
+                                    val found = p.items.mapNotNull { matcher.find(it) }
+                                    ArtRow(skin, { Mosaic(skin, found.take(4).map { it.uri.toString() }, 52.dp) }, p.name,
+                                        tr("${found.size} of ${p.items.size} songs on this phone", "${found.size} dari ${p.items.size} lagu ada di HP")) { onOpenPlaylist(p.id) }
+                                }
+                            }
+                        }
                         else -> {
+                            // Tabs that list groups first (artists, albums, other folders).
+                            val outside = remember(all, folder) { all.filter { !it.folder.startsWith(folder, ignoreCase = true) } }
                             val groupBy: ((Track) -> String)? = when (tab) {
                                 Tab.ARTISTS -> { t -> t.artist.ifBlank { unknownArtist } }
                                 Tab.ALBUMS -> { t -> t.album.ifBlank { unknownAlbum } }
+                                Tab.OTHERS -> { t -> t.folder }
                                 else -> null
                             }
+                            val source = if (tab == Tab.OTHERS) outside else inLib
                             if (groupBy != null && group == null) {
-                                val groups = remember(filtered, tab) { filtered.groupBy(groupBy).toSortedMap(String.CASE_INSENSITIVE_ORDER).toList() }
+                                val groups = remember(source, q, tab) { source.search().groupBy(groupBy).toSortedMap(String.CASE_INSENSITIVE_ORDER).toList() }
                                 SideEffect { shownCount = groups.size }
-                                if (groups.isEmpty()) Message(lcd, tr("Nothing found.", "Tidak ditemukan."))
+                                if (groups.isEmpty()) Message(lcd, if (tab == Tab.OTHERS && q.isEmpty())
+                                    tr("No audio outside $folderName.", "Tidak ada audio di luar $folderName.") else tr("Nothing found.", "Tidak ditemukan."))
                                 LazyColumn(Modifier.fillMaxSize()) {
-                                    itemsIndexed(groups, key = { _, g -> g.first }) { _, (name, list) ->
-                                        LcdRow(skin, lcd, name, tr("${list.size} songs", "${list.size} lagu"), false) { group = name }
+                                    items(groups, key = { it.first }) { (name, list) ->
+                                        ArtRow(skin, {
+                                            if (tab == Tab.OTHERS) IconTile(skin, Icons.Rounded.Folder)
+                                            else Cover(skin, list.first().uri.toString(), 48.dp, 160)
+                                        }, if (tab == Tab.OTHERS) folderLabel(name) else name,
+                                            (if (tab == Tab.OTHERS) name.trimEnd('/') + " · " else "") + tr("${list.size} songs", "${list.size} lagu")) { group = name }
                                     }
                                 }
                             } else {
-                                val list = remember(filtered, tab, group, favorites) {
-                                    when {
-                                        tab == Tab.MEDIATOOLS -> filtered.filter { it.fromMediaTools }
-                                        tab == Tab.FAVORITES -> filtered.filter { it.id in favorites }
-                                        groupBy != null -> filtered.filter { groupBy(it) == group }
-                                        else -> filtered
+                                val list = remember(source, q, tab, group, favorites) {
+                                    val s = source.search()
+                                    when (tab) {
+                                        Tab.FOLDER -> s.sortedByDescending { it.dateAdded }
+                                        Tab.FAVORITES -> s.filter { it.id in favorites }
+                                        Tab.PODCASTS -> s.filter { it.podcast }
+                                        else -> if (groupBy != null) s.filter { groupBy(it) == group } else s
                                     }
                                 }
                                 SideEffect { shownCount = list.size }
-                                if (list.isEmpty()) Message(
-                                    lcd,
-                                    if (tab == Tab.MEDIATOOLS && q.isEmpty()) tr(
-                                        "No songs in Music/MediaTools yet. Songs you download with the MediaTools app show up here.",
-                                        "Belum ada lagu di Music/MediaTools. Lagu yang diunduh dengan aplikasi MediaTools akan muncul di sini.",
-                                    ) else if (tab == Tab.FAVORITES && q.isEmpty()) tr(
-                                        "No favorites yet. Tap the ☆ next to a playing song, or long-press a song here.",
-                                        "Belum ada favorit. Ketuk ☆ di samping lagu yang diputar, atau tekan lama sebuah lagu di sini.",
-                                    ) else tr("Nothing found.", "Tidak ditemukan."),
-                                )
+                                if (list.isEmpty()) Message(lcd, when {
+                                    q.isNotEmpty() -> tr("Nothing found.", "Tidak ditemukan.")
+                                    tab == Tab.FAVORITES -> tr("No favorites yet. Tap the ☆ on the player, or long-press a song here.",
+                                        "Belum ada favorit. Ketuk ☆ di layar Putar, atau tekan lama sebuah lagu di sini.")
+                                    tab == Tab.PODCASTS -> tr("No podcasts in $folderName.", "Tidak ada podcast di $folderName.")
+                                    else -> tr("No songs in $folderName yet.", "Belum ada lagu di $folderName.")
+                                })
                                 LazyColumn(Modifier.fillMaxSize()) {
-                                    itemsIndexed(list, key = { _, t -> t.id }) { i, t ->
-                                        val sub = listOf(t.artist, formatTime(t.durationMs), formatSize(t.sizeBytes)).filter { it.isNotBlank() }.joinToString(" · ")
+                                    items(list.size, key = { list[it].id }) { i ->
+                                        val t = list[i]
                                         val isCurrent = t.uri.toString() == currentId
-                                        LcdRow(skin, lcd, t.title, sub, isCurrent, nowPlaying = if (isCurrent) playing else null,
-                                            onLongClick = { onTrackMenu(t) }) { if (isCurrent) onToggle() else onPlay(list, i) }
+                                        val sub = listOf(t.artist, formatTime(t.durationMs), formatSize(t.sizeBytes)).filter { it.isNotBlank() }.joinToString(" · ")
+                                        ArtRow(skin, { Cover(skin, t.uri.toString(), 48.dp, 160) }, t.title, sub,
+                                            nowPlaying = if (isCurrent) playing else null, onLongClick = { onTrackMenu(t) }) {
+                                            if (isCurrent) onToggle() else onPlay(list, i)
+                                        }
                                     }
                                 }
                             }
@@ -169,8 +190,39 @@ fun LibraryScreen(
                     }
                 }
             }
-            BottomBar(skin, { if (group != null) group = null else onBack() }) { tabs() }
+            BottomBar(skin, onBack?.let { b -> { if (group != null) group = null else b() } }) {
+                Tab.entries.forEach { t ->
+                    val (icon, label) = when (t) {
+                        Tab.FOLDER -> Icons.Rounded.Folder to folderName
+                        Tab.PLAYLISTS -> Icons.AutoMirrored.Rounded.QueueMusic to null
+                        Tab.FAVORITES -> Icons.Rounded.Star to null
+                        Tab.PODCASTS -> Icons.Rounded.Podcasts to null
+                        Tab.SONGS -> null to tr("Songs", "Lagu")
+                        Tab.ARTISTS -> null to tr("Artists", "Artis")
+                        Tab.ALBUMS -> null to "Album"
+                        Tab.OTHERS -> null to tr("Others", "Lainnya")
+                    }
+                    val lit = tab == t
+                    SkinKey(skin, { tab = t; group = null; onTab(t.name) }, Modifier.height(40.dp), lit = lit) {
+                        Row(Modifier.padding(horizontal = if (label == null) 12.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val c = if (lit) skin.keyLit else skin.keyText
+                            if (icon != null) Icon(icon, label ?: t.name, tint = c, modifier = Modifier.size(20.dp))
+                            if (icon != null && label != null) Spacer(Modifier.width(6.dp))
+                            if (label != null) Text(label, style = key.copy(color = c), maxLines = 1)
+                        }
+                    }
+                }
+            }
+            navBar?.invoke()
         }
+    }
+}
+
+/** A cover-sized square with an icon, for folders and "new playlist". */
+@Composable
+private fun IconTile(skin: Skin, icon: ImageVector) {
+    Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(skin.lcdText.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = skin.lcdText, modifier = Modifier.size(26.dp))
     }
 }
 

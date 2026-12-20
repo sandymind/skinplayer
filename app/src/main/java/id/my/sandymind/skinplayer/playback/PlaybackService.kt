@@ -54,7 +54,21 @@ class PlaybackService : MediaSessionService() {
             player.repeatMode = saved.repeat
             player.prepare() // ready to continue, but stays paused
         }
+        PlayStats.init(this)
         player.addListener(object : Player.Listener {
+            // Leaving a song: finished or heard for a while counts as played, an early "next" as a skip.
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                val id = old.mediaItem?.mediaId ?: return
+                if (old.mediaItemIndex == new.mediaItemIndex && reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return
+                when (reason) {
+                    Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> PlayStats.record(id, heard = true)
+                    Player.DISCONTINUITY_REASON_SEEK, Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT ->
+                        PlayStats.record(id, heard = old.positionMs >= PlayStats.HEARD_MS)
+                    // A new list picked while this one played: heard if it ran long enough, never a skip.
+                    Player.DISCONTINUITY_REASON_REMOVE -> if (old.positionMs >= PlayStats.HEARD_MS) PlayStats.record(id, heard = true)
+                }
+            }
+
             override fun onEvents(p: Player, events: Player.Events) {
                 if (events.contains(Player.EVENT_TIMELINE_CHANGED)) queue.saveItems(p)
                 if (events.containsAny(

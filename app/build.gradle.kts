@@ -49,6 +49,7 @@ dependencies {
 
     implementation(platform("androidx.compose:compose-bom:2025.11.00"))
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended") // Apache 2.0; R8 keeps only the icons used
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.core:core-ktx:1.17.0")
     // Reading and writing song tags (ID3, MP4, FLAC, Ogg); LGPL-2.1.

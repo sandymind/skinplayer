@@ -10,6 +10,14 @@ By Sandy Mind, Palu.
   (Media3 `MediaSessionService`).
 - Equalizer in three styles: **LED bar + falling peaks** (default), **LCD pixel** and
   **oscilloscope**. Tap the screen or the EQ key to switch.
+- **Home / Play / Library** at the bottom, like a music app. Home: the 5 newest songs and a dice
+  that shuffles the whole library, most played, playlists (4-cover thumbnails), a row per genre
+  and forgotten songs (rarely played or often skipped; a song counts as played after 30 s).
+  Play: the player with shuffle, previous, play, next, repeat, and favorite, lyrics, full-screen
+  and cast (coming later) icons. Library: songs with covers; tabs for the library folder,
+  playlists, favorites, podcasts, songs, artists, albums and other folders. Settings (top right):
+  skin, library folder (Music/MediaTools by default), classic look, about.
+- **Classic look** (Settings): the original player with the 3×3 keypad.
 - Five built-in skins (Graphite, Clear Glass, Flow Glass, Lime LCD, Deep Blue) and
   import of your own skin as a `.zip`.
 - Remembers the play queue, position, shuffle and repeat, even after the app is closed or

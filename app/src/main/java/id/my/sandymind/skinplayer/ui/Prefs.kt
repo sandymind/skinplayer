@@ -39,4 +39,14 @@ class Prefs(context: Context) {
     var addFolder: String?
         get() = p.getString("addfolder", "Music/MediaTools/").takeIf { it != "*" }
         set(v) = p.edit { if (v == null) putString("addfolder", "*") else putString("addfolder", v) }
+
+    /** The old look: player with the 3×3 keypad and no Home / Library bar. Off by default. */
+    var classicUi: Boolean
+        get() = p.getBoolean("classic", false)
+        set(v) = p.edit { putBoolean("classic", v) }
+
+    /** The library's folder (and subfolders); Home and the library tabs read only this one. */
+    var libraryFolder: String
+        get() = p.getString("libfolder", null) ?: "Music/MediaTools/"
+        set(v) = p.edit { putString("libfolder", v) }
 }

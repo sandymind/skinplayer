@@ -57,6 +57,11 @@ import id.my.sandymind.skinplayer.tags.TagEditor
 import id.my.sandymind.skinplayer.ui.ArtCache
 import id.my.sandymind.skinplayer.ui.TagScreen
 import id.my.sandymind.skinplayer.ui.AboutScreen
+import id.my.sandymind.skinplayer.ui.HomeScreen
+import id.my.sandymind.skinplayer.ui.NavBar
+import id.my.sandymind.skinplayer.ui.NavTab
+import id.my.sandymind.skinplayer.ui.SettingsScreen
+import androidx.activity.compose.BackHandler
 import id.my.sandymind.skinplayer.ui.DialogKey
 import id.my.sandymind.skinplayer.ui.DialogKeys
 import id.my.sandymind.skinplayer.ui.DialogText
@@ -80,7 +85,7 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { PLAYER, LIBRARY, PLAYLISTS, FULL, SKINS, ABOUT, TAGS }
+private enum class Screen { HOME, PLAYER, LIBRARY, PLAYLISTS, FULL, SKINS, ABOUT, TAGS, SETTINGS }
 
 /** Dialogs opened from outside a screen. */
 private sealed interface Popup {
@@ -118,6 +123,12 @@ class MainActivity : ComponentActivity() {
     private var tagsFrom = Screen.PLAYER
     private var favorites by mutableStateOf<Set<Long>>(emptySet())
     private var addFolder by mutableStateOf<String?>(null)
+    private var classic by mutableStateOf(false)
+    private var libraryFolder by mutableStateOf("Music/MediaTools/")
+    // Where sub-screens return to.
+    private var playlistsFrom = Screen.PLAYER
+    private var skinsFrom = Screen.PLAYER
+    private var settingsFrom = Screen.HOME
 
     private val audioPermission =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -210,6 +221,9 @@ class MainActivity : ComponentActivity() {
         playlists = playlistStore.load()
         favorites = prefs.favorites
         addFolder = prefs.addFolder
+        classic = prefs.classicUi
+        libraryFolder = prefs.libraryFolder
+        screen = if (classic) Screen.PLAYER else Screen.HOME
         loadSkins()
 
         setContent {
@@ -262,21 +276,38 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalIndonesian provides indonesian) {
                 MaterialTheme(colorScheme = if (current.dark) darkColorScheme() else lightColorScheme()) {
                     val eqStyle = eqOverride ?: current.eq.style
+                    val inLibrary = tracks.orEmpty().filter { it.folder.startsWith(libraryFolder, ignoreCase = true) }
+                    val navBar = @Composable {
+                        NavBar(current, when (screen) { Screen.HOME -> NavTab.HOME; Screen.LIBRARY -> NavTab.LIBRARY; else -> NavTab.PLAY }) {
+                            screen = when (it) { NavTab.HOME -> Screen.HOME; NavTab.PLAY -> Screen.PLAYER; NavTab.LIBRARY -> Screen.LIBRARY }
+                        }
+                    }
+                    val openSettings = { settingsFrom = screen; screen = Screen.SETTINGS }
+                    val showPlaylist = { id: String -> openPlaylist = id; playlistsFrom = screen; screen = Screen.PLAYLISTS }
+                    // Without the classic keypad, Back from Play or Library goes Home.
+                    BackHandler(enabled = !classic && (screen == Screen.PLAYER || screen == Screen.LIBRARY)) { screen = Screen.HOME }
                     when (screen) {
+                        Screen.HOME -> HomeScreen(
+                            skin = current, tracks = inLibrary, playlists = playlists,
+                            onPlay = { list, i -> player?.play(list, i) },
+                            onShuffleAll = { player?.play(inLibrary.shuffled(), 0) },
+                            onOpenPlaylist = showPlaylist, onSettings = openSettings, navBar = navBar,
+                        )
                         Screen.PLAYER -> PlayerScreen(
                             skin = current, player = player, eqStyle = eqStyle,
                             onCycleEq = { setEq(eqStyle.next(), current) },
                             startList = { tracks.orEmpty().filter { it.fromMediaTools }.ifEmpty { tracks.orEmpty() } },
                             onLibrary = { screen = Screen.LIBRARY },
-                            onPlaylists = { screen = Screen.PLAYLISTS },
+                            onPlaylists = { playlistsFrom = screen; screen = Screen.PLAYLISTS },
                             lyricsMode = lyricsMode, onCycleLyrics = { cycleLyrics() }, link = lyrics,
                             onFullscreen = { screen = Screen.FULL },
                             onArt = { currentTrack()?.let { openTags(it, Screen.PLAYER) } },
                             favorite = currentTrack()?.id in favorites,
                             onFavorite = { currentTrack()?.let { toggleFavorite(it) } },
                             onAddToPlaylist = { currentTrack()?.let { popup = Popup.AddTo(it) } },
-                            onSkins = { skinMessage = null; screen = Screen.SKINS },
-                            onAbout = { screen = Screen.ABOUT },
+                            onSkins = { skinMessage = null; skinsFrom = Screen.PLAYER; screen = Screen.SKINS },
+                            onAbout = openSettings,
+                            classic = classic, navBar = navBar,
                         )
                         Screen.FULL -> FullscreenScreen(
                             skin = current, player = player, eqStyle = eqStyle, onCycleEq = { setEq(eqStyle.next(), current) },
@@ -284,22 +315,26 @@ class MainActivity : ComponentActivity() {
                             onRotate = { rotate() }, onExit = { screen = Screen.PLAYER },
                         )
                         Screen.LIBRARY -> LibraryScreen(
-                            skin = current, tracks = tracks, hasPermission = hasPermission, currentId = player?.mediaId,
-                            playing = player?.playing == true, favorites = favorites,
+                            skin = current, tracks = tracks, folder = libraryFolder, hasPermission = hasPermission, currentId = player?.mediaId,
+                            playing = player?.playing == true, favorites = favorites, playlists = playlists,
                             initialTab = prefs.libraryTab, onTab = { prefs.libraryTab = it },
                             onAskPermission = { askPermissions.launch(arrayOf(audioPermission)) },
                             // Stay in the list: the row shows what plays, so picking the next song is one tap.
                             onPlay = { list, i -> player?.play(list, i) },
                             onToggle = { player?.toggle() },
                             onTrackMenu = { popup = Popup.TrackMenu(it) },
-                            onBack = { screen = Screen.PLAYER },
+                            onOpenPlaylist = showPlaylist,
+                            onManagePlaylists = { openPlaylist = null; playlistsFrom = screen; screen = Screen.PLAYLISTS },
+                            onSettings = if (classic) null else openSettings,
+                            onBack = if (classic) ({ screen = Screen.PLAYER }) else null,
+                            navBar = if (classic) null else navBar,
                         )
                         Screen.PLAYLISTS -> PlaylistScreen(
                             skin = current, playlists = playlists, tracks = tracks.orEmpty(), currentId = player?.mediaId,
                             playing = player?.playing == true,
                             addFolder = addFolder, onAddFolder = { addFolder = it; prefs.addFolder = it },
                             openId = openPlaylist, onOpen = { openPlaylist = it }, actions = playlistActions(),
-                            onBack = { screen = Screen.PLAYER },
+                            onBack = { screen = playlistsFrom },
                         )
                         Screen.SKINS -> SkinScreen(
                             skin = current, skins = skins, eqOverride = eqOverride, message = skinMessage,
@@ -310,7 +345,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onEq = { setEq(it, current) },
                             onImport = { importZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
-                            onBack = { screen = Screen.PLAYER },
+                            onBack = { screen = skinsFrom },
                         )
                         Screen.TAGS -> editing?.let { t ->
                             TagScreen(current, t, tagSaving, tagError, onSave = { saveTags(t, it) }, onBack = { screen = tagsFrom })
@@ -318,7 +353,16 @@ class MainActivity : ComponentActivity() {
                         Screen.ABOUT -> AboutScreen(
                             skin = current, version = BuildConfig.VERSION_NAME, indonesian = indonesian,
                             onLanguage = { indonesian = it; prefs.indonesian = it },
-                            onBack = { screen = Screen.PLAYER },
+                            onBack = { screen = Screen.SETTINGS },
+                        )
+                        Screen.SETTINGS -> SettingsScreen(
+                            skin = current, tracks = tracks.orEmpty(), folder = libraryFolder,
+                            onFolder = { libraryFolder = it; prefs.libraryFolder = it },
+                            classic = classic, onClassic = { classic = it; prefs.classicUi = it },
+                            onSkins = { skinMessage = null; skinsFrom = Screen.SETTINGS; screen = Screen.SKINS },
+                            onAbout = { screen = Screen.ABOUT },
+                            // Leaving settings lands on the look that is now on.
+                            onBack = { screen = if (classic && settingsFrom == Screen.HOME) Screen.PLAYER else settingsFrom },
                         )
                     }
                     Popups(current)
