@@ -1,5 +1,11 @@
 package id.my.sandymind.skinplayer.ui
 
+import androidx.compose.material.icons.rounded.StayCurrentPortrait
+import androidx.compose.material.icons.rounded.StayCurrentLandscape
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.Icons
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -129,17 +135,19 @@ fun FullscreenScreen(
                         SkinKey(skin, { player?.next(); poke() }, Modifier.size(width = 84.dp, height = 54.dp)) { GlyphIcon(Glyph.NEXT, skin.keyText, 18.dp) }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Row(Modifier.widthIn(max = 720.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SkinKey(skin, { onExit() }, Modifier.size(44.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
-                        SkinKey(skin, { onCycleEq(); poke() }, Modifier.weight(1f).height(40.dp)) {
-                            Text(when (eqStyle) { EqStyle.LED -> "EQ: LED"; EqStyle.LCD -> "EQ: LCD"; EqStyle.SCOPE -> tr("EQ: Scope", "EQ: Osilo") }, style = key)
-                        }
-                        SkinKey(skin, { onCycleLyrics(); poke() }, Modifier.weight(1f).height(40.dp), lit = lyricsMode != LyricsMode.OFF) {
-                            Text(lyricsModeLabel(lyricsMode), style = if (lyricsMode != LyricsMode.OFF) key.copy(color = skin.keyLit) else key, maxLines = 1)
-                        }
-                        SkinKey(skin, { onRotate(); poke() }, Modifier.weight(0.8f).height(40.dp)) {
-                            Text(if (landscape) tr("Portrait", "Tegak") else tr("Landscape", "Mendatar"), style = key, maxLines = 1)
-                        }
+                    // Icons only; the mode they switch to shows for a moment above them.
+                    val eqName = when (eqStyle) { EqStyle.LED -> "EQ: LED"; EqStyle.LCD -> "EQ: LCD"; EqStyle.SCOPE -> tr("EQ: Scope", "EQ: Osiloskop") }
+                    val lyricsName = lyricsModeLabel(lyricsMode)
+                    var hint by remember { mutableStateOf<String?>(null) }
+                    LaunchedEffect(hint) { if (hint != null) { kotlinx.coroutines.delay(1500); hint = null } }
+                    Text(when (hint) { "eq" -> eqName; "lyrics" -> lyricsName; else -> "" }, style = key.copy(color = Color.White), modifier = Modifier.height(20.dp))
+                    val dim = Color.White.copy(alpha = 0.5f)
+                    Row(Modifier.widthIn(max = 480.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        IconKey(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back", "Kembali"), Color.White, size = 24.dp) { onExit() }
+                        IconKey(Icons.Rounded.Equalizer, eqName, Color.White, size = 24.dp) { onCycleEq(); hint = "eq"; poke() }
+                        IconKey(Icons.Rounded.Lyrics, lyricsName, if (lyricsMode != LyricsMode.OFF) Color.White else dim, size = 24.dp) { onCycleLyrics(); hint = "lyrics"; poke() }
+                        IconKey(if (landscape) Icons.Rounded.StayCurrentPortrait else Icons.Rounded.StayCurrentLandscape,
+                            if (landscape) tr("Portrait", "Tegak") else tr("Landscape", "Mendatar"), Color.White, size = 24.dp) { onRotate(); poke() }
                     }
                 }
             }

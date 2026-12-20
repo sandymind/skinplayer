@@ -24,7 +24,7 @@ import id.my.sandymind.skinplayer.skin.Skin
 fun BottomBar(skin: Skin, onBack: (() -> Unit)?, content: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
-            SkinKey(skin, onBack, Modifier.size(48.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
+            SkinKey(skin, onBack, Modifier.size(40.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 15.dp) }
             Spacer(Modifier.width(10.dp))
         }
         Row(

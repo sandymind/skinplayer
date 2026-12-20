@@ -1,5 +1,10 @@
 package id.my.sandymind.skinplayer.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.Box
 import id.my.sandymind.skinplayer.library.formatSize
 import androidx.compose.ui.draw.alpha
@@ -150,16 +155,6 @@ fun PlaylistScreen(
                 val found = open.items.map { matcher.find(it) }
                 val missing = open.items.filterIndexed { i, _ -> found[i] == null }
                 val playable = found.filterNotNull()
-                val chips = @Composable {
-                    Chip(skin, key, tr("Play", "Putar")) { actions.play(playable, 0) }
-                    Chip(skin, key, tr("+ Add songs", "+ Tambah lagu")) { adding = true }
-                    if (missing.isNotEmpty()) {
-                        val dl = actions.download
-                        if (dl != null) Chip(skin, key, tr("Download missing (${missing.size})", "Unduh yang belum ada (${missing.size})")) { dl(missing) }
-                        else actions.needMediaTools?.let { need -> Chip(skin, key, tr("Download missing (${missing.size})", "Unduh yang belum ada (${missing.size})")) { need() } }
-                    }
-                    Chip(skin, key, tr("Delete playlist", "Hapus playlist")) { dialog = "delete" }
-                }
                 Text(
                     tr("${playable.size} of ${open.items.size} on this phone. Missing songs appear by themselves once they are in Music/MediaTools.",
                         "${playable.size} dari ${open.items.size} ada di HP. Lagu yang belum ada otomatis muncul begitu sudah ada di Music/MediaTools."),
@@ -177,6 +172,16 @@ fun PlaylistScreen(
                 }
                 // Plays in the order shown.
                 val shownPlayable = order.mapNotNull { found[it] }
+                val chips = @Composable {
+                    IconChip(skin, Icons.Rounded.PlayArrow, tr("Play", "Putar")) { actions.play(shownPlayable, 0) }
+                    IconChip(skin, Icons.AutoMirrored.Rounded.PlaylistAdd, tr("Add songs", "Tambah lagu")) { adding = true }
+                    if (missing.isNotEmpty()) {
+                        val dl = actions.download
+                        if (dl != null) Chip(skin, key, tr("Download missing (${missing.size})", "Unduh yang belum ada (${missing.size})")) { dl(missing) }
+                        else actions.needMediaTools?.let { need -> Chip(skin, key, tr("Download missing (${missing.size})", "Unduh yang belum ada (${missing.size})")) { need() } }
+                    }
+                    IconChip(skin, Icons.Rounded.DeleteOutline, tr("Delete playlist", "Hapus playlist")) { dialog = "delete" }
+                }
                 LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
                     Column(Modifier.fillMaxSize()) {
                         if (open.items.isNotEmpty()) { SearchSortRow(skin, query, { query = it }, sort) { pickingSort = true }; Spacer(Modifier.height(8.dp)) }
@@ -247,6 +252,12 @@ fun PlaylistScreen(
         DialogKey(skin, tr("Remove from playlist", "Hapus dari playlist"), { actions.removeItem(open, r); removeAt = null })
         DialogKey(skin, tr("Cancel", "Batal"), { removeAt = null })
     }
+}
+
+/** A key with only an icon, as tall as the text keys beside it. */
+@Composable
+private fun IconChip(skin: Skin, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    SkinKey(skin, onClick, Modifier.size(width = 52.dp, height = 38.dp)) { Icon(icon, label, tint = skin.keyText, modifier = Modifier.size(22.dp)) }
 }
 
 @Composable
