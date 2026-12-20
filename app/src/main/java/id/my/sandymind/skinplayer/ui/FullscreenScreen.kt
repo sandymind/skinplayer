@@ -80,15 +80,13 @@ fun FullscreenScreen(
         }
         AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(600)), modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
-                // Top: title and the switches.
+                // Top: what is playing.
                 Column(
                     Modifier.fillMaxWidth().align(Alignment.TopCenter)
                         .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)))
                         .padding(horizontal = 18.dp, vertical = 22.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SkinKey(skin, { onExit() }, Modifier.size(44.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
-                        Spacer(Modifier.width(12.dp))
                         AlbumArt(player?.mediaId, Modifier.size(48.dp).clip(RoundedCornerShape(6.dp))) {
                             ArtPlaceholder(Color.White, Modifier.fillMaxSize())
                         }
@@ -98,20 +96,8 @@ fun FullscreenScreen(
                             Text(player?.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp))
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.widthIn(max = 720.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SkinKey(skin, { onCycleEq(); poke() }, Modifier.weight(1f).height(40.dp)) {
-                            Text(when (eqStyle) { EqStyle.LED -> "EQ: LED"; EqStyle.LCD -> "EQ: LCD"; EqStyle.SCOPE -> tr("EQ: Scope", "EQ: Osilo") }, style = key)
-                        }
-                        SkinKey(skin, { onCycleLyrics(); poke() }, Modifier.weight(1f).height(40.dp), lit = lyricsMode != LyricsMode.OFF) {
-                            Text(lyricsModeLabel(lyricsMode), style = if (lyricsMode != LyricsMode.OFF) key.copy(color = skin.keyLit) else key, maxLines = 1)
-                        }
-                        SkinKey(skin, { onRotate(); poke() }, Modifier.weight(0.8f).height(40.dp)) {
-                            Text(if (landscape) tr("Portrait", "Tegak") else tr("Landscape", "Mendatar"), style = key, maxLines = 1)
-                        }
-                    }
                 }
-                // Bottom: seek and transport.
+                // Bottom, within thumb reach: seek, transport, then back and the switches.
                 Column(
                     Modifier.fillMaxWidth().align(Alignment.BottomCenter)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
@@ -134,6 +120,19 @@ fun FullscreenScreen(
                             GlyphIcon(if (player?.playing == true) Glyph.PAUSE else Glyph.PLAY, skin.keyText, 24.dp)
                         }
                         SkinKey(skin, { player?.next(); poke() }, Modifier.size(width = 84.dp, height = 54.dp)) { GlyphIcon(Glyph.NEXT, skin.keyText, 18.dp) }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.widthIn(max = 720.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SkinKey(skin, { onExit() }, Modifier.size(44.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
+                        SkinKey(skin, { onCycleEq(); poke() }, Modifier.weight(1f).height(40.dp)) {
+                            Text(when (eqStyle) { EqStyle.LED -> "EQ: LED"; EqStyle.LCD -> "EQ: LCD"; EqStyle.SCOPE -> tr("EQ: Scope", "EQ: Osilo") }, style = key)
+                        }
+                        SkinKey(skin, { onCycleLyrics(); poke() }, Modifier.weight(1f).height(40.dp), lit = lyricsMode != LyricsMode.OFF) {
+                            Text(lyricsModeLabel(lyricsMode), style = if (lyricsMode != LyricsMode.OFF) key.copy(color = skin.keyLit) else key, maxLines = 1)
+                        }
+                        SkinKey(skin, { onRotate(); poke() }, Modifier.weight(0.8f).height(40.dp)) {
+                            Text(if (landscape) tr("Portrait", "Tegak") else tr("Landscape", "Mendatar"), style = key, maxLines = 1)
+                        }
                     }
                 }
             }
