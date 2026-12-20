@@ -57,7 +57,9 @@ import id.my.sandymind.skinplayer.skin.Skin
 import kotlinx.coroutines.delay
 
 enum class LyricsMode(val key: String) {
-    OFF("off"), TOP("top"), OVER("over"), BOTTOM("bottom");
+    OFF("off"), TOP("top"), OVER("over"), BOTTOM("bottom"),
+    /** Half and half: lyrics in the top half and the equalizer below, or the other way round. */
+    HALF_TOP("half_top"), HALF_BOTTOM("half_bottom");
     fun next() = entries[(ordinal + 1) % entries.size]
     companion object { fun of(s: String?) = entries.firstOrNull { it.key == s } ?: OFF }
 }
@@ -68,11 +70,13 @@ fun lyricsModeLabel(m: LyricsMode) = when (m) {
     LyricsMode.TOP -> tr("Lyrics on top", "Lirik di atas")
     LyricsMode.OVER -> tr("Lyrics over EQ", "Lirik di atas EQ")
     LyricsMode.BOTTOM -> tr("Lyrics below", "Lirik di bawah")
+    LyricsMode.HALF_TOP -> tr("Lyrics ½ top", "Lirik ½ atas")
+    LyricsMode.HALF_BOTTOM -> tr("Lyrics ½ bottom", "Lirik ½ bawah")
 }
 
 /**
  * The visualizer, alone or combined with RomaLyrics' lyrics: lyrics above it, over it (the
- * equalizer dimmed behind) or below it. The lyrics always take the full width, so in
+ * equalizer dimmed behind), below it, or half and half (lyrics in the top or bottom half). The lyrics always take the full width, so in
  * landscape they get bigger instead of sharing the row with the equalizer.
  */
 @Composable
@@ -91,6 +95,12 @@ fun VisualizerArea(
             if (mode == LyricsMode.TOP) LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxWidth())
             viz(Modifier.fillMaxWidth().weight(1f))
             if (mode == LyricsMode.BOTTOM) LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxWidth())
+        }
+        LyricsMode.HALF_TOP, LyricsMode.HALF_BOTTOM -> Column(modifier, verticalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 10.dp)) {
+            val half = @Composable { LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxWidth().weight(1f), fill = true) }
+            if (mode == LyricsMode.HALF_TOP) half()
+            viz(Modifier.fillMaxWidth().weight(1f))
+            if (mode == LyricsMode.HALF_BOTTOM) half()
         }
     }
 }

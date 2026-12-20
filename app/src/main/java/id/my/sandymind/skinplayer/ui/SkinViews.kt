@@ -40,7 +40,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
@@ -165,7 +168,7 @@ fun lerp(a: Color, b: Color, f: Float) = Color(
     a.red + (b.red - a.red) * f, a.green + (b.green - a.green) * f, a.blue + (b.blue - a.blue) * f, a.alpha,
 )
 
-enum class Glyph { PREV, PLAY, PAUSE, NEXT, BACK }
+enum class Glyph { PREV, PLAY, PAUSE, NEXT, BACK, STAR, STAR_OPEN, PLUS, CHECK }
 
 /** Simple drawn transport glyphs, so the app needs no icon library. */
 @Composable
@@ -181,7 +184,47 @@ fun GlyphIcon(glyph: Glyph, color: Color, size: Dp, modifier: Modifier = Modifie
             }
             Glyph.NEXT -> { drawPath(tri(0f, w * 0.75f), color); drawRect(color, Offset(w * 0.78f, 0f), Size(w * 0.16f, h)) }
             Glyph.PREV -> { drawPath(tri(w, w * 0.25f), color); drawRect(color, Offset(w * 0.06f, 0f), Size(w * 0.16f, h)) }
+            Glyph.STAR, Glyph.STAR_OPEN -> {
+                val star = Path().apply {
+                    for (i in 0 until 10) {
+                        val r = if (i % 2 == 0) w / 2 else w * 0.21f
+                        val a = Math.PI * (i / 5.0) - Math.PI / 2
+                        val x = w / 2 + r * Math.cos(a).toFloat(); val y = h * 0.53f + r * Math.sin(a).toFloat()
+                        if (i == 0) moveTo(x, y) else lineTo(x, y)
+                    }
+                    close()
+                }
+                if (glyph == Glyph.STAR) drawPath(star, color)
+                else drawPath(star, color, style = Stroke(width = w * 0.09f, join = StrokeJoin.Round))
+            }
+            Glyph.PLUS -> {
+                val t = w * 0.14f
+                drawRoundRect(color, Offset(0f, (h - t) / 2), Size(w, t), CornerRadius(t / 2))
+                drawRoundRect(color, Offset((w - t) / 2, 0f), Size(t, h), CornerRadius(t / 2))
+            }
+            Glyph.CHECK -> drawPath(
+                Path().apply { moveTo(w * 0.08f, h * 0.55f); lineTo(w * 0.38f, h * 0.85f); lineTo(w * 0.94f, h * 0.18f) }, color,
+                style = Stroke(width = w * 0.14f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
             Glyph.BACK -> drawPath(Path().apply { moveTo(w * 0.7f, 0f); lineTo(w * 0.2f, h / 2); lineTo(w * 0.7f, h); lineTo(w * 0.7f, h * 0.72f); lineTo(w * 0.48f, h / 2); lineTo(w * 0.7f, h * 0.28f); close() }, color)
+        }
+    }
+}
+
+/**
+ * Three little bars bouncing next to the song that is playing; they stand still when paused.
+ */
+@Composable
+fun NowPlayingBars(color: Color, playing: Boolean, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "bars")
+    val phase = t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(900, easing = LinearEasing)), label = "phase")
+    Canvas(modifier.size(14.dp)) {
+        val bw = size.width / 4.6f
+        for (i in 0 until 3) {
+            // Read the animation only while playing, so a paused row doesn't redraw every frame.
+            val f = if (playing) 0.35f + 0.65f * ((sin(phase.value + i * 2.1f) + 1f) / 2f) else 0.3f + i * 0.2f
+            val bh = size.height * f
+            drawRoundRect(color, Offset(i * bw * 1.8f, size.height - bh), Size(bw, bh), CornerRadius(bw / 3))
         }
     }
 }

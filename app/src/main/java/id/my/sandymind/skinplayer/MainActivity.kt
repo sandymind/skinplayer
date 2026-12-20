@@ -116,6 +116,8 @@ class MainActivity : ComponentActivity() {
     private var tagSaving by mutableStateOf(false)
     private var tagError by mutableStateOf<String?>(null)
     private var tagsFrom = Screen.PLAYER
+    private var favorites by mutableStateOf<Set<Long>>(emptySet())
+    private var addFolder by mutableStateOf<String?>(null)
 
     private val audioPermission =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -206,6 +208,8 @@ class MainActivity : ComponentActivity() {
         lyricsMode = prefs.lyricsMode
         hasPermission = granted(audioPermission)
         playlists = playlistStore.load()
+        favorites = prefs.favorites
+        addFolder = prefs.addFolder
         loadSkins()
 
         setContent {
@@ -267,7 +271,10 @@ class MainActivity : ComponentActivity() {
                             onPlaylists = { screen = Screen.PLAYLISTS },
                             lyricsMode = lyricsMode, onCycleLyrics = { cycleLyrics() }, link = lyrics,
                             onFullscreen = { screen = Screen.FULL },
-                            onArt = { tracks?.firstOrNull { it.uri.toString() == player?.mediaId }?.let { openTags(it, Screen.PLAYER) } },
+                            onArt = { currentTrack()?.let { openTags(it, Screen.PLAYER) } },
+                            favorite = currentTrack()?.id in favorites,
+                            onFavorite = { currentTrack()?.let { toggleFavorite(it) } },
+                            onAddToPlaylist = { currentTrack()?.let { popup = Popup.AddTo(it) } },
                             onSkins = { skinMessage = null; screen = Screen.SKINS },
                             onAbout = { screen = Screen.ABOUT },
                         )
@@ -278,14 +285,19 @@ class MainActivity : ComponentActivity() {
                         )
                         Screen.LIBRARY -> LibraryScreen(
                             skin = current, tracks = tracks, hasPermission = hasPermission, currentId = player?.mediaId,
+                            playing = player?.playing == true, favorites = favorites,
                             initialTab = prefs.libraryTab, onTab = { prefs.libraryTab = it },
                             onAskPermission = { askPermissions.launch(arrayOf(audioPermission)) },
-                            onPlay = { list, i -> player?.play(list, i); screen = Screen.PLAYER },
+                            // Stay in the list: the row shows what plays, so picking the next song is one tap.
+                            onPlay = { list, i -> player?.play(list, i) },
+                            onToggle = { player?.toggle() },
                             onTrackMenu = { popup = Popup.TrackMenu(it) },
                             onBack = { screen = Screen.PLAYER },
                         )
                         Screen.PLAYLISTS -> PlaylistScreen(
                             skin = current, playlists = playlists, tracks = tracks.orEmpty(), currentId = player?.mediaId,
+                            playing = player?.playing == true,
+                            addFolder = addFolder, onAddFolder = { addFolder = it; prefs.addFolder = it },
                             openId = openPlaylist, onOpen = { openPlaylist = it }, actions = playlistActions(),
                             onBack = { screen = Screen.PLAYER },
                         )
@@ -322,6 +334,9 @@ class MainActivity : ComponentActivity() {
             null -> {}
             is Popup.TrackMenu -> SkinDialog(skin, p.track.title, close) {
                 DialogText(skin, listOf(p.track.artist, formatSize(p.track.sizeBytes), p.track.folder.trimEnd('/')).filter { it.isNotBlank() }.joinToString(" · "), 0.7f)
+                val fav = p.track.id in favorites
+                MenuLine(skin, if (fav) tr("★ Remove from favorites", "★ Hapus dari favorit") else tr("☆ Add to favorites", "☆ Tambah ke favorit"),
+                    { popup = null; toggleFavorite(p.track) })
                 MenuLine(skin, tr("Add to playlist", "Tambah ke playlist"), { popup = Popup.AddTo(p.track) })
                 MenuLine(skin, tr("Edit tags & cover", "Edit tag & cover"), { popup = null; openTags(p.track, screen) })
                 MenuLine(skin, tr("Delete from phone", "Hapus dari HP"), {
@@ -377,6 +392,7 @@ class MainActivity : ComponentActivity() {
             savePlaylists(playlists + p); openPlaylist = p.id
         },
         delete = { p -> savePlaylists(playlists.filter { it.id != p.id }) },
+        add = { p, t -> savePlaylists(playlists.map { if (it.id == p.id) it.copy(items = it.items + t.toItem()) else it }) },
         removeItem = { p, i -> savePlaylists(playlists.map { if (it.id == p.id) it.copy(items = it.items.filterIndexed { j, _ -> j != i }) else it }) },
         play = { list, i -> if (list.isNotEmpty()) { player?.play(list, i.coerceAtLeast(0)); screen = Screen.PLAYER } },
         // Like downloading, importing goes through MediaTools: the Play build shows neither.
@@ -392,6 +408,16 @@ class MainActivity : ComponentActivity() {
     )
 
     private fun Track.toItem() = PlaylistItem(title, artist, id)
+
+    private fun currentTrack(): Track? = player?.mediaId?.let { id -> tracks?.firstOrNull { it.uri.toString() == id } }
+
+    private fun toggleFavorite(t: Track) {
+        val on = t.id !in favorites
+        favorites = if (on) favorites + t.id else favorites - t.id
+        prefs.favorites = favorites
+        toast(if (on) (if (indonesian) "★ Ditambahkan ke favorit" else "★ Added to favorites")
+        else (if (indonesian) "Dihapus dari favorit" else "Removed from favorites"))
+    }
 
     private fun savePlaylists(list: List<Playlist>) {
         playlists = list

@@ -14,9 +14,15 @@ By Sandy Mind, Palu.
   import of your own skin as a `.zip`.
 - Remembers the play queue, position, shuffle and repeat, even after the app is closed or
   the phone restarts (headset play button resumes it).
-- Shows each song's size; long-press a song to add it to a playlist or delete it from the
-  phone (Android asks for confirmation).
-- **Playlists**: make your own, paste a list of `Artist - Title` lines, or import a public
+- Tapping a song in the library plays it without leaving the list; small moving bars mark the
+  song that is playing (tap it again to pause).
+- Shows each song's size; long-press a song to star it, add it to a playlist or delete it from
+  the phone (Android asks for confirmation).
+- **Favorites**: the ☆ next to the playing song stars it; starred songs have their own library
+  tab next to MediaTools.
+- **Playlists**: make your own and pick its songs right away (a folder at a time, Music/MediaTools
+  and newest first by default, a + per song), add the playing song with the + next to its title,
+  paste a list of `Artist - Title` lines, or import a public
   Spotify / YouTube Music playlist link through the MediaTools app. Songs not on the phone yet
   show as text and match by themselves once they appear in `Music/MediaTools`.
 - **Full-screen equalizer**, portrait or landscape: controls hide, a tap shows them and they
@@ -28,7 +34,7 @@ By Sandy Mind, Palu.
   before a song file is changed.
 - **Lyrics from RomaLyrics** (optional, free): with Sandy Mind's RomaLyrics app installed, its
   synced, romanized lyrics show on the player screen and in full screen, above, over or below
-  the equalizer, gliding line to line like RomaLyrics' "Smooth" motion. The text follows the
+  the equalizer, or half and half (lyrics in the top or the bottom half), gliding line to line like RomaLyrics' "Smooth" motion. The text follows the
   screen width, so it is bigger in landscape. Without RomaLyrics the lyrics key only explains where to get it.
 - English / Bahasa Indonesia. No ads, no account. The app only goes online when you tap
   "Search the internet" in the tag editor.

@@ -50,7 +50,10 @@ fun AlbumArt(uri: String?, modifier: Modifier = Modifier, fallback: @Composable 
     val context = LocalContext.current
     val gen = ArtCache.generation
     val key = "$uri#$gen"
+    // produceState keeps its last value when the key changes, so the previous song's cover
+    // stayed up; start every song from its own cached cover (or none) instead.
     val bmp by produceState(ArtCache.peek(key), key) {
+        value = ArtCache.peek(key)
         if (uri == null || value != null || ArtCache.isMissing(key)) return@produceState
         value = withContext(Dispatchers.IO) {
             runCatching { context.contentResolver.loadThumbnail(Uri.parse(uri), Size(512, 512), null).asImageBitmap() }.getOrNull()
@@ -78,6 +81,7 @@ fun ArtPlaceholder(color: Color, modifier: Modifier = Modifier) {
 @Composable
 fun WebImage(url: String?, modifier: Modifier = Modifier, bytes: ByteArray? = null, fallback: @Composable () -> Unit) {
     val bmp by produceState<ImageBitmap?>(bytes?.let { decode(it) }, url, bytes) {
+        value = bytes?.let { decode(it) }
         if (value != null || url.isNullOrBlank()) return@produceState
         value = CoverSearch.download(url).getOrNull()?.let { decode(it) }
     }

@@ -43,7 +43,7 @@ import id.my.sandymind.skinplayer.library.Track
 import id.my.sandymind.skinplayer.library.formatSize
 import id.my.sandymind.skinplayer.skin.Skin
 
-private enum class Tab { MEDIATOOLS, SONGS, ARTISTS, ALBUMS }
+private enum class Tab { MEDIATOOLS, FAVORITES, SONGS, ARTISTS, ALBUMS }
 
 @Composable
 fun LibraryScreen(
@@ -51,14 +51,18 @@ fun LibraryScreen(
     tracks: List<Track>?,
     hasPermission: Boolean,
     currentId: String?,
-    initialTab: Int,
-    onTab: (Int) -> Unit,
+    playing: Boolean,
+    favorites: Set<Long>,
+    initialTab: String,
+    onTab: (String) -> Unit,
     onAskPermission: () -> Unit,
+    /** Plays from the list and stays here; tapping the song already playing pauses / resumes it. */
     onPlay: (List<Track>, Int) -> Unit,
+    onToggle: () -> Unit,
     onTrackMenu: (Track) -> Unit,
     onBack: () -> Unit,
 ) {
-    var tab by rememberSaveable { mutableStateOf(Tab.entries.getOrElse(initialTab) { Tab.MEDIATOOLS }) }
+    var tab by rememberSaveable { mutableStateOf(Tab.entries.firstOrNull { it.name == initialTab } ?: Tab.MEDIATOOLS) }
     var group by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     BackHandler { if (group != null) group = null else onBack() }
@@ -97,10 +101,10 @@ fun LibraryScreen(
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tab.entries.forEach { t ->
                     val label = when (t) {
-                        Tab.MEDIATOOLS -> "MediaTools"; Tab.SONGS -> tr("Songs", "Lagu")
+                        Tab.MEDIATOOLS -> "MediaTools"; Tab.FAVORITES -> tr("★ Favorites", "★ Favorit"); Tab.SONGS -> tr("Songs", "Lagu")
                         Tab.ARTISTS -> tr("Artists", "Artis"); Tab.ALBUMS -> "Album"
                     }
-                    SkinKey(skin, { tab = t; group = null; onTab(t.ordinal) }, Modifier.height(38.dp), lit = tab == t) {
+                    SkinKey(skin, { tab = t; group = null; onTab(t.name) }, Modifier.height(38.dp), lit = tab == t) {
                         Text(label, style = if (tab == t) key.copy(color = skin.keyLit) else key, modifier = Modifier.padding(horizontal = 16.dp))
                     }
                 }
@@ -138,9 +142,10 @@ fun LibraryScreen(
                                     }
                                 }
                             } else {
-                                val list = remember(filtered, tab, group) {
+                                val list = remember(filtered, tab, group, favorites) {
                                     when {
                                         tab == Tab.MEDIATOOLS -> filtered.filter { it.fromMediaTools }
+                                        tab == Tab.FAVORITES -> filtered.filter { it.id in favorites }
                                         groupBy != null -> filtered.filter { groupBy(it) == group }
                                         else -> filtered
                                     }
@@ -151,12 +156,17 @@ fun LibraryScreen(
                                     if (tab == Tab.MEDIATOOLS && q.isEmpty()) tr(
                                         "No songs in Music/MediaTools yet. Songs you download with the MediaTools app show up here.",
                                         "Belum ada lagu di Music/MediaTools. Lagu yang diunduh dengan aplikasi MediaTools akan muncul di sini.",
+                                    ) else if (tab == Tab.FAVORITES && q.isEmpty()) tr(
+                                        "No favorites yet. Tap the ☆ next to a playing song, or long-press a song here.",
+                                        "Belum ada favorit. Ketuk ☆ di samping lagu yang diputar, atau tekan lama sebuah lagu di sini.",
                                     ) else tr("Nothing found.", "Tidak ditemukan."),
                                 )
                                 LazyColumn(Modifier.fillMaxSize()) {
                                     itemsIndexed(list, key = { _, t -> t.id }) { i, t ->
                                         val sub = listOf(t.artist, formatTime(t.durationMs), formatSize(t.sizeBytes)).filter { it.isNotBlank() }.joinToString(" · ")
-                                        LcdRow(skin, lcd, t.title, sub, t.uri.toString() == currentId, onLongClick = { onTrackMenu(t) }) { onPlay(list, i) }
+                                        val isCurrent = t.uri.toString() == currentId
+                                        LcdRow(skin, lcd, t.title, sub, isCurrent, nowPlaying = if (isCurrent) playing else null,
+                                            onLongClick = { onTrackMenu(t) }) { if (isCurrent) onToggle() else onPlay(list, i) }
                                     }
                                 }
                             }
@@ -170,15 +180,32 @@ fun LibraryScreen(
 
 /** A menu line on the LCD; the selected one is drawn inverted, like an old phone menu. */
 @Composable
-fun LcdRow(skin: Skin, lcd: TextStyle, title: String, sub: String, selected: Boolean, dim: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun LcdRow(
+    skin: Skin, lcd: TextStyle, title: String, sub: String, selected: Boolean, dim: Boolean = false,
+    /** Non-null on the song in the player: bars beside the title, moving while it plays. */
+    nowPlaying: Boolean? = null,
+    onLongClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val fg = if (selected) skin.lcdBg.copy(alpha = 1f) else skin.lcdText.copy(alpha = if (dim) 0.5f else 1f)
-    Column(
+    Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
             .then(if (selected) Modifier.background(skin.lcdText) else Modifier)
-            .combinedClickable(onLongClick = onLongClick, onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp)
+            .combinedClickable(onLongClick = onLongClick, onClick = onClick).padding(start = 10.dp, end = if (trailing != null) 4.dp else 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = lcd.copy(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold))
-        if (sub.isNotBlank()) Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = lcd.copy(color = fg.copy(alpha = 0.75f), fontSize = 12.sp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (nowPlaying != null) {
+                    NowPlayingBars(fg, nowPlaying)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = lcd.copy(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold))
+            }
+            if (sub.isNotBlank()) Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = lcd.copy(color = fg.copy(alpha = 0.75f), fontSize = 12.sp))
+        }
+        trailing?.invoke()
     }
 }
 

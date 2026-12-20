@@ -43,6 +43,8 @@ class PlaylistActions(
     val create: (name: String, items: List<PlaylistItem>) -> Unit,
     val delete: (Playlist) -> Unit,
     val removeItem: (Playlist, Int) -> Unit,
+    /** Adds a song on the phone to the end of the playlist. */
+    val add: (Playlist, Track) -> Unit,
     val play: (List<Track>, Int) -> Unit,
     /** Import from a Spotify / YouTube link through MediaTools; null when MediaTools can't. */
     val importLink: ((String) -> Unit)?,
@@ -58,13 +60,19 @@ fun PlaylistScreen(
     playlists: List<Playlist>,
     tracks: List<Track>,
     currentId: String?,
+    playing: Boolean,
+    addFolder: String?,
+    onAddFolder: (String?) -> Unit,
     openId: String?,
     onOpen: (String?) -> Unit,
     actions: PlaylistActions,
     onBack: () -> Unit,
 ) {
     val open = playlists.firstOrNull { it.id == openId }
-    BackHandler { if (open != null) onOpen(null) else onBack() }
+    // Picking songs for the open playlist; a new playlist opens straight into it.
+    var adding by rememberSaveable { mutableStateOf(false) }
+    val back = { if (adding && open != null) adding = false else if (open != null) onOpen(null) else onBack() }
+    BackHandler(onBack = back)
     val matcher = remember(tracks) { PlaylistMatcher(tracks) }
     val lcd = TextStyle(color = skin.lcdText, fontFamily = skin.font)
     val key = TextStyle(color = skin.keyText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -74,9 +82,9 @@ fun PlaylistScreen(
     SkinBackground(skin) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkinKey(skin, { if (open != null) onOpen(null) else onBack() }, Modifier.size(44.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
+                SkinKey(skin, back, Modifier.size(44.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
                 Spacer(Modifier.width(12.dp))
-                Text(open?.name ?: "Playlist", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(if (adding && open != null) tr("Add to ${open.name}", "Tambah ke ${open.name}") else open?.name ?: "Playlist", maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = TextStyle(color = skin.text, fontSize = 18.sp, fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
@@ -100,16 +108,26 @@ fun PlaylistScreen(
                     LazyColumn(Modifier.fillMaxSize()) {
                         itemsIndexed(playlists, key = { _, p -> p.id }) { _, p ->
                             val have = p.items.count { matcher.find(it) != null }
-                            LcdRow(skin, lcd, p.name, tr("$have of ${p.items.size} songs on this phone", "$have dari ${p.items.size} lagu ada di HP"), false) { onOpen(p.id) }
+                            LcdRow(skin, lcd, p.name, tr("$have of ${p.items.size} songs on this phone", "$have dari ${p.items.size} lagu ada di HP"), false) { adding = false; onOpen(p.id) }
                         }
                     }
                 }
+            } else if (adding) {
+                val found = open.items.map { matcher.find(it) }
+                AddSongsPanel(
+                    skin, tracks, inPlaylist = found.mapNotNull { it?.id }.toSet(), folder = addFolder, onFolder = onAddFolder,
+                    currentId = currentId, playing = playing,
+                    onAdd = { actions.add(open, it) },
+                    onRemove = { t -> found.indexOfLast { it?.id == t.id }.takeIf { it >= 0 }?.let { actions.removeItem(open, it) } },
+                    onDone = { adding = false },
+                )
             } else {
                 val found = open.items.map { matcher.find(it) }
                 val missing = open.items.filterIndexed { i, _ -> found[i] == null }
                 val playable = found.filterNotNull()
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip(skin, key, tr("Play", "Putar")) { actions.play(playable, 0) }
+                    Chip(skin, key, tr("+ Add songs", "+ Tambah lagu")) { adding = true }
                     if (missing.isNotEmpty()) {
                         val dl = actions.download
                         if (dl != null) Chip(skin, key, tr("Download missing (${missing.size})", "Unduh yang belum ada (${missing.size})")) { dl(missing) }
@@ -125,13 +143,15 @@ fun PlaylistScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
+                    if (open.items.isEmpty()) Message(lcd, tr("This playlist is empty.", "Playlist ini masih kosong."), tr("+ Add songs", "+ Tambah lagu"), skin) { adding = true }
                     LazyColumn(Modifier.fillMaxSize()) {
                         itemsIndexed(open.items) { i, item ->
                             val t = found[i]
                             val sub = if (t != null) listOf(item.artist, formatTime(t.durationMs)).filter { it.isNotBlank() }.joinToString(" · ")
                             else listOf(item.artist, if (actions.download != null) tr("not on this phone · tap to download", "belum ada · ketuk untuk unduh") else tr("not on this phone", "belum ada di HP"))
                                 .filter { it.isNotBlank() }.joinToString(" · ")
-                            LcdRow(skin, lcd, item.title, sub, selected = t != null && t.uri.toString() == currentId, dim = t == null,
+                            val isCurrent = t != null && t.uri.toString() == currentId
+                            LcdRow(skin, lcd, item.title, sub, selected = isCurrent, dim = t == null, nowPlaying = if (isCurrent) playing else null,
                                 onLongClick = { removeAt = i }) {
                                 if (t != null) actions.play(playable, playable.indexOf(t))
                                 else actions.download?.invoke(listOf(item)) ?: actions.needMediaTools?.invoke()
@@ -144,7 +164,7 @@ fun PlaylistScreen(
     }
 
     when (dialog) {
-        "new" -> NameDialog(skin, tr("New playlist", "Playlist baru"), onDismiss = { dialog = null }) { name -> actions.create(name, emptyList()); dialog = null }
+        "new" -> NameDialog(skin, tr("New playlist", "Playlist baru"), onDismiss = { dialog = null }) { name -> actions.create(name, emptyList()); dialog = null; adding = true }
         "link" -> {
             var link by remember { mutableStateOf("") }
             SkinDialog(skin, tr("Import playlist", "Impor playlist"), { dialog = null }) {

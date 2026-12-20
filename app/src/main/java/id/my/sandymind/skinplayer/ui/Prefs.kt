@@ -25,7 +25,18 @@ class Prefs(context: Context) {
         get() = LyricsMode.of(p.getString("lyrics", null))
         set(v) = p.edit { putString("lyrics", v.key) }
 
-    var libraryTab: Int
-        get() = p.getInt("tab", 0)
-        set(v) = p.edit { putInt("tab", v) }
+    /** The library tab last open, by name (tabs were inserted since it was an index). */
+    var libraryTab: String
+        get() = p.getString("libtab", null) ?: "MEDIATOOLS"
+        set(v) = p.edit { putString("libtab", v) }
+
+    /** Starred songs, by MediaStore id. */
+    var favorites: Set<Long>
+        get() = p.getStringSet("favorites", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
+        set(v) = p.edit { putStringSet("favorites", v.map { it.toString() }.toSet()) }
+
+    /** Folder the "add songs" list opened last; null = all folders. */
+    var addFolder: String?
+        get() = p.getString("addfolder", "Music/MediaTools/").takeIf { it != "*" }
+        set(v) = p.edit { if (v == null) putString("addfolder", "*") else putString("addfolder", v) }
 }

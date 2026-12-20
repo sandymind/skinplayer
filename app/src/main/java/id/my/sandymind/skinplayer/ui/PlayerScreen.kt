@@ -53,6 +53,9 @@ fun PlayerScreen(
     link: id.my.sandymind.skinplayer.lyrics.RomaLyricsLink,
     onFullscreen: () -> Unit,
     onArt: () -> Unit,
+    favorite: Boolean,
+    onFavorite: () -> Unit,
+    onAddToPlaylist: () -> Unit,
     onSkins: () -> Unit,
     onAbout: () -> Unit,
 ) {
@@ -66,8 +69,16 @@ fun PlayerScreen(
     }
     // Briefly show the equalizer style's name on the LCD when it changes.
     var eqLabelUntil by remember { mutableStateOf(0L) }
+    // And the lyrics layout's name, now that there are six to step through.
+    var lyricsLabelUntil by remember { mutableStateOf(0L) }
     var now by remember { mutableStateOf(0L) }
-    LaunchedEffect(eqLabelUntil) { now = System.currentTimeMillis(); if (eqLabelUntil > now) { delay(eqLabelUntil - now); now = System.currentTimeMillis() } }
+    LaunchedEffect(eqLabelUntil, lyricsLabelUntil) {
+        while (true) {
+            now = System.currentTimeMillis()
+            val next = listOf(eqLabelUntil, lyricsLabelUntil).filter { it > now }.minOrNull() ?: break
+            delay(next - now)
+        }
+    }
 
     val lcd = TextStyle(color = skin.lcdText, fontFamily = skin.font)
     val body = TextStyle(color = skin.text)
@@ -131,6 +142,11 @@ fun PlayerScreen(
                             maxLines = 1, overflow = TextOverflow.Ellipsis, style = lcd.copy(fontSize = 13.sp),
                         )
                         }
+                        if (hasSong) {
+                            Spacer(Modifier.width(6.dp))
+                            LcdIcon(if (favorite) Glyph.STAR else Glyph.STAR_OPEN, skin.lcdText, onFavorite)
+                            LcdIcon(Glyph.PLUS, skin.lcdText, onAddToPlaylist)
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     Box(
@@ -143,6 +159,11 @@ fun PlayerScreen(
                             skin, eqStyle, player?.playing == true, lyricsMode, link,
                             position = { player?.positionNow() ?: 0L }, lines = 5, textSize = 15.sp,
                             landscape = false, modifier = Modifier.fillMaxSize(),
+                        )
+                        if (lyricsLabelUntil > now) Text(
+                            lyricsModeLabel(lyricsMode).uppercase(),
+                            style = lcd.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                            modifier = Modifier.align(Alignment.TopStart),
                         )
                         if (eqLabelUntil > now) Text(
                             when (eqStyle) { EqStyle.LED -> "LED BAR"; EqStyle.LCD -> tr("LCD PIXEL", "LCD PIKSEL"); EqStyle.SCOPE -> tr("SCOPE", "OSILOSKOP") },
@@ -182,7 +203,7 @@ fun PlayerScreen(
                 listOf(
                     Triple(tr("Library", "Pustaka"), onLibrary, false),
                     Triple("Playlist", onPlaylists, false),
-                    Triple(tr("Lyrics", "Lirik"), onCycleLyrics, lyricsMode != LyricsMode.OFF),
+                    Triple(tr("Lyrics", "Lirik"), { onCycleLyrics(); lyricsLabelUntil = System.currentTimeMillis() + 1500 }, lyricsMode != LyricsMode.OFF),
                 ),
                 listOf(
                     Triple(tr("Shuffle", "Acak"), { player?.toggleShuffle(); Unit }, player?.shuffle == true),
@@ -203,6 +224,15 @@ fun PlayerScreen(
             }
         }
     }
+}
+
+/** A small tappable icon on the LCD (favourite star, add to playlist). */
+@Composable
+private fun LcdIcon(glyph: Glyph, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { GlyphIcon(glyph, color, 20.dp) }
 }
 
 @Composable

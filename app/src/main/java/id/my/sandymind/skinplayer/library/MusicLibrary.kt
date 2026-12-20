@@ -16,6 +16,8 @@ data class Track(
     val durationMs: Long,
     val folder: String, // MediaStore RELATIVE_PATH, e.g. "Music/MediaTools/"
     val sizeBytes: Long,
+    /** When the file landed on the phone (seconds), for "newest first". */
+    val dateAdded: Long = 0,
 ) {
     val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
     val artUri: Uri get() = ContentUris.withAppendedId(ALBUM_ART, albumId)
@@ -54,7 +56,7 @@ object MusicLibrary {
         val cols = arrayOf(
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.RELATIVE_PATH, MediaStore.Audio.Media.SIZE,
+            MediaStore.Audio.Media.RELATIVE_PATH, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.DATE_ADDED,
         )
         val out = ArrayList<Track>()
         context.contentResolver.query(
@@ -72,6 +74,7 @@ object MusicLibrary {
                     durationMs = c.getLong(5),
                     folder = c.getString(6) ?: "",
                     sizeBytes = c.getLong(7),
+                    dateAdded = c.getLong(8),
                 )
             }
         }
