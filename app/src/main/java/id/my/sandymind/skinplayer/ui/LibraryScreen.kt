@@ -56,12 +56,17 @@ import id.my.sandymind.skinplayer.skin.Skin
 
 /** How song lists are ordered. */
 enum class SongSort(val key: String) {
-    ACTIVITY("activity"), SAVED("saved"), PLAYED("played"), TITLE("title");
-    companion object { fun of(s: String?) = entries.firstOrNull { it.key == s } ?: ACTIVITY }
+    ORDER("order"), ACTIVITY("activity"), SAVED("saved"), PLAYED("played"), TITLE("title");
+    companion object {
+        fun of(s: String?, default: SongSort = ACTIVITY) = entries.firstOrNull { it.key == s } ?: default
+        /** The library has no "own order"; playlists do. */
+        val forLibrary = entries - ORDER
+    }
 }
 
 @Composable
 fun songSortLabel(s: SongSort) = when (s) {
+    SongSort.ORDER -> tr("Playlist order", "Urutan playlist")
     SongSort.ACTIVITY -> tr("Recent activity", "Aktivitas terbaru")
     SongSort.SAVED -> tr("Recently saved", "Baru disimpan")
     SongSort.PLAYED -> tr("Recently played", "Baru diputar")
@@ -76,6 +81,7 @@ fun List<Track>.sortedBy(sort: SongSort): List<Track> {
         SongSort.PLAYED -> sortedWith(compareByDescending<Track> { played(it) }.thenByDescending { it.dateAdded })
         SongSort.ACTIVITY -> sortedByDescending { maxOf(it.dateAdded * 1000, played(it)) }
         SongSort.TITLE -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+        SongSort.ORDER -> this
     }
 }
 
@@ -140,20 +146,7 @@ fun LibraryScreen(
             LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
                 Column(Modifier.fillMaxSize()) {
                     if (tab != Tab.PLAYLISTS) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(skin.lcdText.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                if (query.isEmpty()) Text(tr("Search…", "Cari…"), style = lcd.copy(fontSize = 14.sp, color = skin.lcdText.copy(alpha = 0.5f)))
-                                BasicTextField(query, { query = it }, singleLine = true, textStyle = lcd.copy(fontSize = 14.sp),
-                                    cursorBrush = SolidColor(skin.lcdText), modifier = Modifier.fillMaxWidth())
-                            }
-                            // Sort: the icon opens the choices; the label says which one is on.
-                            Row(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp)).background(skin.lcdText.copy(alpha = 0.1f))
-                                .clickable { pickingSort = true }.padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.AutoMirrored.Rounded.Sort, tr("Sort", "Urutkan"), tint = skin.lcdText, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(songSortLabel(sort), style = lcd.copy(fontSize = 12.sp), maxLines = 1, modifier = Modifier.widthIn(max = 110.dp), overflow = TextOverflow.Ellipsis)
-                            }
-                        }
+                        SearchSortRow(skin, query, { query = it }, sort) { pickingSort = true }
                         Spacer(Modifier.height(8.dp))
                     }
                     when {
@@ -260,10 +253,30 @@ fun LibraryScreen(
     if (pickingSort) SortDialog(skin, sort, onSort) { pickingSort = false }
 }
 
+/** The search box with the sort key beside it, on the LCD. */
 @Composable
-private fun SortDialog(skin: Skin, sort: SongSort, onSort: (SongSort) -> Unit, onClose: () -> Unit) {
+fun SearchSortRow(skin: Skin, query: String, onQuery: (String) -> Unit, sort: SongSort, onSortClick: () -> Unit) {
+    val lcd = TextStyle(color = skin.lcdText, fontFamily = skin.font)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(skin.lcdText.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+            if (query.isEmpty()) Text(tr("Search…", "Cari…"), style = lcd.copy(fontSize = 14.sp, color = skin.lcdText.copy(alpha = 0.5f)))
+            BasicTextField(query, onQuery, singleLine = true, textStyle = lcd.copy(fontSize = 14.sp),
+                cursorBrush = SolidColor(skin.lcdText), modifier = Modifier.fillMaxWidth())
+        }
+        // Sort: the icon opens the choices; the label says which one is on.
+        Row(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp)).background(skin.lcdText.copy(alpha = 0.1f))
+            .clickable(onClick = onSortClick).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Rounded.Sort, tr("Sort", "Urutkan"), tint = skin.lcdText, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(songSortLabel(sort), style = lcd.copy(fontSize = 12.sp), maxLines = 1, modifier = Modifier.widthIn(max = 110.dp), overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun SortDialog(skin: Skin, sort: SongSort, onSort: (SongSort) -> Unit, options: List<SongSort> = SongSort.forLibrary, onClose: () -> Unit) {
     SkinDialog(skin, tr("Sort by", "Urutkan"), onClose) {
-        SongSort.entries.forEach { s ->
+        options.forEach { s ->
             DialogKey(skin, (if (s == sort) "✓ " else "") + songSortLabel(s), { onSort(s); onClose() })
         }
     }

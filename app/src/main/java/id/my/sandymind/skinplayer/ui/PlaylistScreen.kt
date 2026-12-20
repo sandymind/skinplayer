@@ -1,5 +1,10 @@
 package id.my.sandymind.skinplayer.ui
 
+import androidx.compose.foundation.layout.Box
+import id.my.sandymind.skinplayer.library.formatSize
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.lazy.items
+import id.my.sandymind.skinplayer.playback.PlayStats
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -69,6 +74,12 @@ fun PlaylistScreen(
     onOpen: (String?) -> Unit,
     actions: PlaylistActions,
     onBack: () -> Unit,
+    /** One order for the playlist list and the songs inside a playlist; "playlist order" keeps them as saved. */
+    sort: SongSort = SongSort.ORDER,
+    onSort: (SongSort) -> Unit = {},
+    onSettings: (() -> Unit)? = null,
+    /** Home / Play / Library look: the bar stays at the bottom, the playlist keys sit where the library tabs were. */
+    navBar: (@Composable () -> Unit)? = null,
 ) {
     val open = playlists.firstOrNull { it.id == openId }
     // Picking songs for the open playlist; a new playlist opens straight into it.
@@ -80,14 +91,16 @@ fun PlaylistScreen(
     val key = TextStyle(color = skin.keyText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     var dialog by remember { mutableStateOf<String?>(null) }
     var removeAt by remember { mutableStateOf<Int?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var pickingSort by remember { mutableStateOf(false) }
+    val statsVersion = PlayStats.version
+    val q = query.trim()
+    fun played(t: Track) = PlayStats.get(t.uri.toString()).lastPlayed
 
     SkinBackground(skin) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (adding && open != null) tr("Add to ${open.name}", "Tambah ke ${open.name}") else open?.name ?: "Playlist", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = skin.text, fontSize = 18.sp, fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(12.dp))
+            TitleBar(skin, if (adding && open != null) tr("Add to ${open.name}", "Tambah ke ${open.name}") else open?.name ?: "Playlist", onSettings)
+            Spacer(Modifier.height(10.dp))
 
             if (open == null) {
                 LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
@@ -98,10 +111,23 @@ fun PlaylistScreen(
                         "No playlists yet. Make one, or paste a list of \"Artist - Title\" lines.",
                         "Belum ada playlist. Buat baru, atau tempel daftar \"Artis - Judul\".",
                     ))
-                    LazyColumn(Modifier.fillMaxSize()) {
-                        itemsIndexed(playlists, key = { _, p -> p.id }) { _, p ->
-                            val have = p.items.count { matcher.find(it) != null }
-                            LcdRow(skin, lcd, p.name, tr("$have of ${p.items.size} songs on this phone", "$have dari ${p.items.size} lagu ada di HP"), false) { adding = false; onOpen(p.id) }
+                    val rows = remember(playlists, matcher, q, sort, statsVersion) {
+                        val all = playlists.filter { q.isEmpty() || it.name.contains(q, true) }.map { it to it.items.mapNotNull { i -> matcher.find(i) } }
+                        when (sort) {
+                            SongSort.ORDER -> all
+                            SongSort.TITLE -> all.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first.name })
+                            SongSort.SAVED -> all.sortedByDescending { (_, f) -> f.maxOfOrNull { it.dateAdded } ?: 0 }
+                            SongSort.PLAYED -> all.sortedByDescending { (_, f) -> f.maxOfOrNull { played(it) } ?: 0 }
+                            SongSort.ACTIVITY -> all.sortedByDescending { (_, f) -> f.maxOfOrNull { maxOf(it.dateAdded * 1000, played(it)) } ?: 0 }
+                        }
+                    }
+                    Column(Modifier.fillMaxSize()) {
+                        if (playlists.isNotEmpty()) { SearchSortRow(skin, query, { query = it }, sort) { pickingSort = true }; Spacer(Modifier.height(8.dp)) }
+                        LazyColumn(Modifier.fillMaxSize()) {
+                            itemsIndexed(rows, key = { _, r -> r.first.id }) { _, (p, found) ->
+                                ArtRow(skin, { Mosaic(skin, found.take(4).map { it.uri.toString() }, 52.dp) }, p.name,
+                                    tr("${found.size} of ${p.items.size} songs on this phone", "${found.size} dari ${p.items.size} lagu ada di HP")) { adding = false; query = ""; onOpen(p.id) }
+                            }
                         }
                     }
                 }
@@ -140,26 +166,45 @@ fun PlaylistScreen(
                     style = TextStyle(color = skin.text.copy(alpha = 0.75f), fontSize = 12.sp),
                 )
                 Spacer(Modifier.height(10.dp))
+                // Positions in the saved playlist, sorted and searched; songs not on the phone stay last.
+                val order = remember(open, found, q, sort, statsVersion) {
+                    val idx = open.items.indices.filter { i ->
+                        q.isEmpty() || open.items[i].title.contains(q, true) || open.items[i].artist.contains(q, true)
+                    }
+                    val (have, gone) = idx.partition { found[it] != null }
+                    val byTrack = have.associateBy { found[it]!! }
+                    have.map { found[it]!! }.sortedBy(sort).map { byTrack.getValue(it) } + gone
+                }
+                // Plays in the order shown.
+                val shownPlayable = order.mapNotNull { found[it] }
                 LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
-                    if (open.items.isEmpty()) Message(lcd, tr("This playlist is empty.", "Playlist ini masih kosong."), tr("+ Add songs", "+ Tambah lagu"), skin) { adding = true }
-                    LazyColumn(Modifier.fillMaxSize()) {
-                        itemsIndexed(open.items) { i, item ->
-                            val t = found[i]
-                            val sub = if (t != null) listOf(item.artist, formatTime(t.durationMs)).filter { it.isNotBlank() }.joinToString(" · ")
-                            else listOf(item.artist, if (actions.download != null) tr("not on this phone · tap to download", "belum ada · ketuk untuk unduh") else tr("not on this phone", "belum ada di HP"))
-                                .filter { it.isNotBlank() }.joinToString(" · ")
-                            val isCurrent = t != null && t.uri.toString() == currentId
-                            LcdRow(skin, lcd, item.title, sub, selected = isCurrent, dim = t == null, nowPlaying = if (isCurrent) playing else null,
-                                onLongClick = { removeAt = i }) {
-                                if (isCurrent) actions.toggle()
-                                else if (t != null) actions.play(playable, playable.indexOf(t))
-                                else actions.download?.invoke(listOf(item)) ?: actions.needMediaTools?.invoke()
+                    Column(Modifier.fillMaxSize()) {
+                        if (open.items.isNotEmpty()) { SearchSortRow(skin, query, { query = it }, sort) { pickingSort = true }; Spacer(Modifier.height(8.dp)) }
+                        if (open.items.isEmpty()) Message(lcd, tr("This playlist is empty.", "Playlist ini masih kosong."), tr("+ Add songs", "+ Tambah lagu"), skin) { adding = true }
+                        LazyColumn(Modifier.fillMaxSize()) {
+                            items(order.size, key = { order[it] }) { k ->
+                                val i = order[k]
+                                val item = open.items[i]
+                                val t = found[i]
+                                val sub = if (t != null) listOf(t.artist.ifBlank { item.artist }, if (t.year > 0) "${t.year}" else "", formatTime(t.durationMs), formatSize(t.sizeBytes)).filter { it.isNotBlank() }.joinToString(" · ")
+                                else listOf(item.artist, if (actions.download != null) tr("not on this phone · tap to download", "belum ada · ketuk untuk unduh") else tr("not on this phone", "belum ada di HP"))
+                                    .filter { it.isNotBlank() }.joinToString(" · ")
+                                val isCurrent = t != null && t.uri.toString() == currentId
+                                Box(Modifier.alpha(if (t == null) 0.5f else 1f)) {
+                                    ArtRow(skin, { Cover(skin, t?.uri?.toString(), 48.dp, 160) }, item.title, sub,
+                                        nowPlaying = if (isCurrent) playing else null, onLongClick = { removeAt = i }) {
+                                        if (isCurrent) actions.toggle()
+                                        else if (t != null) actions.play(shownPlayable, shownPlayable.indexOf(t))
+                                        else actions.download?.invoke(listOf(item)) ?: actions.needMediaTools?.invoke()
+                                    }
+                                }
                             }
                         }
                     }
                 }
                 BottomBar(skin, back) { chips() }
             }
+            navBar?.invoke()
         }
     }
 
@@ -196,6 +241,7 @@ fun PlaylistScreen(
             DialogKeys(skin, tr("Cancel", "Batal"), tr("Delete", "Hapus"), { dialog = null }) { actions.delete(open); onOpen(null); dialog = null }
         }
     }
+    if (pickingSort) SortDialog(skin, sort, onSort, SongSort.entries) { pickingSort = false }
     val r = removeAt
     if (r != null && open != null && r < open.items.size) SkinDialog(skin, open.items[r].title, { removeAt = null }) {
         DialogKey(skin, tr("Remove from playlist", "Hapus dari playlist"), { actions.removeItem(open, r); removeAt = null })

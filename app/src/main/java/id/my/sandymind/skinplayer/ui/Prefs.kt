@@ -61,4 +61,8 @@ class Prefs(context: Context) {
     var songSort: SongSort
         get() = SongSort.of(p.getString("sort", null))
         set(v) = p.edit { putString("sort", v.key) }
+
+    var playlistSort: SongSort
+        get() = SongSort.of(p.getString("plsort", null), SongSort.ORDER)
+        set(v) = p.edit { putString("plsort", v.key) }
 }

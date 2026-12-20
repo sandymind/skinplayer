@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
     private var addFolder by mutableStateOf<String?>(null)
     private var classic by mutableStateOf(false)
     private var songSort by mutableStateOf(SongSort.ACTIVITY)
+    private var playlistSort by mutableStateOf(SongSort.ORDER)
     private var artMode by mutableStateOf(false)
     private var artLyrics by mutableStateOf(ArtLyrics.WITH_LYRICS)
     /** Name of the playlist being played; null when the queue came from elsewhere. */
@@ -236,6 +237,7 @@ class MainActivity : ComponentActivity() {
         addFolder = prefs.addFolder
         classic = prefs.classicUi
         songSort = prefs.songSort
+        playlistSort = prefs.playlistSort
         artMode = prefs.artMode
         artLyrics = prefs.artLyrics
         libraryFolder = prefs.libraryFolder
@@ -295,7 +297,7 @@ class MainActivity : ComponentActivity() {
                     val eqStyle = eqOverride ?: current.eq.style
                     val inLibrary = tracks.orEmpty().filter { it.folder.startsWith(libraryFolder, ignoreCase = true) }
                     val navBar = @Composable {
-                        NavBar(current, when (screen) { Screen.HOME -> NavTab.HOME; Screen.LIBRARY -> NavTab.LIBRARY; else -> NavTab.PLAY }) {
+                        NavBar(current, when (screen) { Screen.HOME -> NavTab.HOME; Screen.LIBRARY, Screen.PLAYLISTS -> NavTab.LIBRARY; else -> NavTab.PLAY }) {
                             screen = when (it) { NavTab.HOME -> Screen.HOME; NavTab.PLAY -> Screen.PLAYER; NavTab.LIBRARY -> Screen.LIBRARY }
                         }
                     }
@@ -378,6 +380,9 @@ class MainActivity : ComponentActivity() {
                             addFolder = addFolder, onAddFolder = { addFolder = it; prefs.addFolder = it },
                             openId = openPlaylist, onOpen = { openPlaylist = it }, actions = playlistActions(),
                             onBack = { screen = playlistsFrom },
+                            sort = playlistSort, onSort = { playlistSort = it; prefs.playlistSort = it },
+                            onSettings = if (classic) null else openSettings,
+                            navBar = if (classic) null else navBar,
                         )
                         Screen.SKINS -> SkinScreen(
                             skin = current, skins = skins, eqOverride = eqOverride, message = skinMessage,
