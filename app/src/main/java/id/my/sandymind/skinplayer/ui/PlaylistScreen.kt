@@ -46,6 +46,8 @@ class PlaylistActions(
     /** Adds a song on the phone to the end of the playlist. */
     val add: (Playlist, Track) -> Unit,
     val play: (List<Track>, Int) -> Unit,
+    /** Pauses / resumes the song already playing. */
+    val toggle: () -> Unit,
     /** Import from a Spotify / YouTube link through MediaTools; null when MediaTools can't. */
     val importLink: ((String) -> Unit)?,
     /** Download with MediaTools; null in the Play build or without MediaTools. */
@@ -82,21 +84,12 @@ fun PlaylistScreen(
     SkinBackground(skin) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkinKey(skin, back, Modifier.size(44.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
-                Spacer(Modifier.width(12.dp))
                 Text(if (adding && open != null) tr("Add to ${open.name}", "Tambah ke ${open.name}") else open?.name ?: "Playlist", maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = TextStyle(color = skin.text, fontSize = 18.sp, fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
 
             if (open == null) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip(skin, key, tr("New", "Baru")) { dialog = "new" }
-                    if (actions.importLink != null || actions.needMediaTools != null)
-                        Chip(skin, key, tr("Import link", "Impor link")) { if (actions.importLink != null) dialog = "link" else actions.needMediaTools?.invoke() }
-                    Chip(skin, key, tr("Paste text", "Tempel teks")) { dialog = "text" }
-                }
-                Spacer(Modifier.height(12.dp))
                 LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
                     if (playlists.isEmpty()) Message(lcd, if (actions.importLink != null || actions.needMediaTools != null) tr(
                         "No playlists yet. Make one, import a Spotify / YouTube Music playlist, or paste a list of \"Artist - Title\" lines.",
@@ -112,6 +105,12 @@ fun PlaylistScreen(
                         }
                     }
                 }
+                BottomBar(skin, back) {
+                    Chip(skin, key, tr("New", "Baru")) { dialog = "new" }
+                    if (actions.importLink != null || actions.needMediaTools != null)
+                        Chip(skin, key, tr("Import link", "Impor link")) { if (actions.importLink != null) dialog = "link" else actions.needMediaTools?.invoke() }
+                    Chip(skin, key, tr("Paste text", "Tempel teks")) { dialog = "text" }
+                }
             } else if (adding) {
                 val found = open.items.map { matcher.find(it) }
                 AddSongsPanel(
@@ -119,13 +118,13 @@ fun PlaylistScreen(
                     currentId = currentId, playing = playing,
                     onAdd = { actions.add(open, it) },
                     onRemove = { t -> found.indexOfLast { it?.id == t.id }.takeIf { it >= 0 }?.let { actions.removeItem(open, it) } },
-                    onDone = { adding = false },
+                    onDone = { adding = false }, onBack = back,
                 )
             } else {
                 val found = open.items.map { matcher.find(it) }
                 val missing = open.items.filterIndexed { i, _ -> found[i] == null }
                 val playable = found.filterNotNull()
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chips = @Composable {
                     Chip(skin, key, tr("Play", "Putar")) { actions.play(playable, 0) }
                     Chip(skin, key, tr("+ Add songs", "+ Tambah lagu")) { adding = true }
                     if (missing.isNotEmpty()) {
@@ -135,7 +134,6 @@ fun PlaylistScreen(
                     }
                     Chip(skin, key, tr("Delete playlist", "Hapus playlist")) { dialog = "delete" }
                 }
-                Spacer(Modifier.height(8.dp))
                 Text(
                     tr("${playable.size} of ${open.items.size} on this phone. Missing songs appear by themselves once they are in Music/MediaTools.",
                         "${playable.size} dari ${open.items.size} ada di HP. Lagu yang belum ada otomatis muncul begitu sudah ada di Music/MediaTools."),
@@ -153,12 +151,14 @@ fun PlaylistScreen(
                             val isCurrent = t != null && t.uri.toString() == currentId
                             LcdRow(skin, lcd, item.title, sub, selected = isCurrent, dim = t == null, nowPlaying = if (isCurrent) playing else null,
                                 onLongClick = { removeAt = i }) {
-                                if (t != null) actions.play(playable, playable.indexOf(t))
+                                if (isCurrent) actions.toggle()
+                                else if (t != null) actions.play(playable, playable.indexOf(t))
                                 else actions.download?.invoke(listOf(item)) ?: actions.needMediaTools?.invoke()
                             }
                         }
                     }
                 }
+                BottomBar(skin, back) { chips() }
             }
         }
     }

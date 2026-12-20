@@ -49,8 +49,6 @@ fun AboutScreen(skin: Skin, version: String, indonesian: Boolean, onLanguage: (B
     SkinBackground(skin) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkinKey(skin, onBack, Modifier.size(44.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
-                Spacer(Modifier.width(12.dp))
                 Text(tr("About", "Tentang"), style = TextStyle(color = skin.text, fontSize = 18.sp, fontWeight = FontWeight.Bold))
             }
             Column(
@@ -98,6 +96,7 @@ fun AboutScreen(skin: Skin, version: String, indonesian: Boolean, onLanguage: (B
                     style = text.copy(fontSize = 12.sp, color = skin.text.copy(alpha = 0.7f)),
                 )
             }
+            BottomBar(skin, onBack)
         }
     }
 }

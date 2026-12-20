@@ -86,10 +86,6 @@ fun LibraryScreen(
                 .skinBody(skin).padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkinKey(skin, { if (group != null) group = null else onBack() }, Modifier.size(44.dp), round = true) {
-                    GlyphIcon(Glyph.BACK, skin.keyText, 18.dp)
-                }
-                Spacer(Modifier.width(12.dp))
                 Text(
                     group ?: tr("Library", "Pustaka"), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = TextStyle(color = skin.text, fontSize = 18.sp, fontWeight = FontWeight.Bold),
@@ -98,7 +94,7 @@ fun LibraryScreen(
                 Text("$shownCount", style = TextStyle(color = skin.text, fontSize = 13.sp, fontFamily = skin.font))
             }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val tabs = @Composable {
                 Tab.entries.forEach { t ->
                     val label = when (t) {
                         Tab.MEDIATOOLS -> "MediaTools"; Tab.FAVORITES -> tr("★ Favorites", "★ Favorit"); Tab.SONGS -> tr("Songs", "Lagu")
@@ -109,7 +105,6 @@ fun LibraryScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
             LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
                 Column(Modifier.fillMaxSize()) {
                     // Search line, drawn as part of the display.
@@ -174,6 +169,7 @@ fun LibraryScreen(
                     }
                 }
             }
+            BottomBar(skin, { if (group != null) group = null else onBack() }) { tabs() }
         }
     }
 }

@@ -53,8 +53,6 @@ fun SkinScreen(
     SkinBackground(skin) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkinKey(skin, onBack, Modifier.size(44.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
-                Spacer(Modifier.width(12.dp))
                 Text("Skin", style = text.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
             }
             Spacer(Modifier.height(14.dp))
@@ -84,6 +82,7 @@ fun SkinScreen(
             SkinKey(skin, onImport, Modifier.fillMaxWidth().height(46.dp)) {
                 Text(tr("Import skin (.zip)", "Impor skin (.zip)"), style = key.copy(fontSize = 14.sp))
             }
+            BottomBar(skin, onBack)
         }
     }
 }

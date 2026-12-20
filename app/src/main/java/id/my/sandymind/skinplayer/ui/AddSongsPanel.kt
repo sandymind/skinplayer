@@ -56,6 +56,7 @@ fun ColumnScope.AddSongsPanel(
     onAdd: (Track) -> Unit,
     onRemove: (Track) -> Unit,
     onDone: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val lcd = TextStyle(color = skin.lcdText, fontFamily = skin.font)
     val key = TextStyle(color = skin.keyText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -81,18 +82,6 @@ fun ColumnScope.AddSongsPanel(
     }
     val allLabel = tr("All folders", "Semua folder")
 
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SkinKey(skin, { picking = true }, Modifier.height(38.dp)) {
-            Text("📁 " + (shownFolder?.let { folderName(it) } ?: allLabel) + " ▾", style = key, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp))
-        }
-        SkinKey(skin, { newest = !newest }, Modifier.height(38.dp)) {
-            Text(if (newest) tr("Newest first", "Terbaru") else "A–Z", style = key, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp))
-        }
-        SkinKey(skin, onDone, Modifier.height(38.dp), lit = true) {
-            Text(tr("Done", "Selesai"), style = key.copy(color = skin.keyLit), maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp))
-        }
-    }
-    Spacer(Modifier.height(12.dp))
     LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(skin.lcdText.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -118,6 +107,18 @@ fun ColumnScope.AddSongsPanel(
                     }, onClick = toggle)
                 }
             }
+        }
+    }
+
+    BottomBar(skin, onBack) {
+        SkinKey(skin, { picking = true }, Modifier.height(38.dp)) {
+            Text("📁 " + (shownFolder?.let { folderName(it) } ?: allLabel) + " ▾", style = key, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp))
+        }
+        SkinKey(skin, { newest = !newest }, Modifier.height(38.dp)) {
+            Text(if (newest) tr("Newest first", "Terbaru") else "A–Z", style = key, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp))
+        }
+        SkinKey(skin, onDone, Modifier.height(38.dp), lit = true) {
+            Text(tr("Done", "Selesai"), style = key.copy(color = skin.keyLit), maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp))
         }
     }
 

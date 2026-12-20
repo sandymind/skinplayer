@@ -394,7 +394,9 @@ class MainActivity : ComponentActivity() {
         delete = { p -> savePlaylists(playlists.filter { it.id != p.id }) },
         add = { p, t -> savePlaylists(playlists.map { if (it.id == p.id) it.copy(items = it.items + t.toItem()) else it }) },
         removeItem = { p, i -> savePlaylists(playlists.map { if (it.id == p.id) it.copy(items = it.items.filterIndexed { j, _ -> j != i }) else it }) },
-        play = { list, i -> if (list.isNotEmpty()) { player?.play(list, i.coerceAtLeast(0)); screen = Screen.PLAYER } },
+        // Like the library, playing stays on the list.
+        play = { list, i -> if (list.isNotEmpty()) player?.play(list, i.coerceAtLeast(0)) },
+        toggle = { player?.toggle() },
         // Like downloading, importing goes through MediaTools: the Play build shows neither.
         importLink = if (BuildConfig.DOWNLOADS && mediaToolsCanImport) { link ->
             pendingImportLink = link

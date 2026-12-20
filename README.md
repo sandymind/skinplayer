@@ -14,7 +14,8 @@ By Sandy Mind, Palu.
   import of your own skin as a `.zip`.
 - Remembers the play queue, position, shuffle and repeat, even after the app is closed or
   the phone restarts (headset play button resumes it).
-- Tapping a song in the library plays it without leaving the list; small moving bars mark the
+- Back key, tabs and list actions sit at the bottom, within reach of the thumb.
+- Tapping a song in the library or a playlist plays it without leaving the list; small moving bars mark the
   song that is playing (tap it again to pause).
 - Shows each song's size; long-press a song to star it, add it to a playlist or delete it from
   the phone (Android asks for confirmation).

@@ -98,8 +98,6 @@ fun TagScreen(
                 .skinBody(skin).padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SkinKey(skin, onBack, Modifier.size(44.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
-                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(tr("Edit tags", "Edit tag"), style = TextStyle(color = skin.text, fontSize = 18.sp, fontWeight = FontWeight.Bold))
                     Text(info?.displayName ?: track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = label)
