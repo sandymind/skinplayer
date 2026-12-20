@@ -64,6 +64,17 @@ import id.my.sandymind.skinplayer.ui.NavTab
 import id.my.sandymind.skinplayer.ui.SettingsScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Modifier
+import id.my.sandymind.skinplayer.ui.skinBody
+import id.my.sandymind.skinplayer.ui.SkinBackground
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import id.my.sandymind.skinplayer.playlist.PlaylistMatcher
 import id.my.sandymind.skinplayer.ui.ArtLyrics
@@ -334,7 +345,7 @@ class MainActivity : ComponentActivity() {
                             onBack = { libraryPage = Screen.LIBRARY; screen = playlistsFrom },
                             sort = playlistSort, onSort = { playlistSort = it; prefs.playlistSort = it },
                             onSettings = if (classic) null else openSettings,
-                            navBar = if (classic) null else navBar,
+                            navBar = null,
                         )
                     }
                     when (screen) {
@@ -347,7 +358,7 @@ class MainActivity : ComponentActivity() {
                                 skin = current, tracks = inLibrary, playlists = playlists,
                                 onPlay = { list, i -> playFrom(list, i) },
                                 onShuffleAll = { playFrom(inLibrary.shuffled(), 0) },
-                                onOpenPlaylist = showPlaylist, onSettings = openSettings, navBar = navBar,
+                                onOpenPlaylist = showPlaylist, onSettings = openSettings, navBar = {},
                             )
                             Screen.PLAYER -> PlayerScreen(
                                 skin = current, player = player, eqStyle = eqStyle,
@@ -363,7 +374,7 @@ class MainActivity : ComponentActivity() {
                                 onAddToPlaylist = { currentTrack()?.let { popup = Popup.AddTo(it) } },
                                 onSkins = { skinMessage = null; skinsFrom = Screen.PLAYER; screen = Screen.SKINS },
                                 onAbout = openSettings,
-                                classic = classic, navBar = navBar,
+                                classic = classic,
                                 artMode = artMode, artLyrics = artLyrics, queueName = queueName, year = currentTrack()?.year ?: 0,
                                 onArtMode = { artMode = !artMode; prefs.artMode = artMode },
                                 onCycleArtLyrics = { artLyrics = artLyrics.next(); prefs.artLyrics = artLyrics },
@@ -382,15 +393,22 @@ class MainActivity : ComponentActivity() {
                                 onManagePlaylists = { openPlaylist = null; playlistsFrom = screen; screen = Screen.PLAYLISTS },
                                 onSettings = if (classic) null else openSettings,
                                 onBack = if (classic) ({ screen = Screen.PLAYER }) else null,
-                                navBar = if (classic) null else navBar,
+                                navBar = null,
                             )
                                     else -> {}
                                 }
                             }
                             // Home, Play and Library slide left and right; classic shows one at a time.
                             if (classic) tabPage(screen)
-                            else HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) {
-                                if (it == 2 && libraryPage == Screen.PLAYLISTS) playlistPage() else tabPage(tabScreens[it])
+                            // Only the pages slide; the Home / Play / Library bar stays put under them.
+                            else SkinBackground(current) {
+                                Column(Modifier.fillMaxSize().skinBody(current, RectangleShape, edge = false)) {
+                                    HorizontalPager(
+                                        pager, Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars),
+                                        beyondViewportPageCount = 1, key = { it },
+                                    ) { if (it == 2 && libraryPage == Screen.PLAYLISTS) playlistPage() else tabPage(tabScreens[it]) }
+                                    Box(Modifier.navigationBarsPadding().padding(horizontal = 16.dp)) { navBar() }
+                                }
                             }
                         }
                         Screen.FULL -> FullscreenScreen(
