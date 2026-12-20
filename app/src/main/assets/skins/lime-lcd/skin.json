@@ -1,0 +1,10 @@
+{
+  "format": 1, "id": "lime-lcd", "name": "Lime LCD", "author": "Sandy Mind",
+  "background": { "colors": ["#7d846c", "#5f6552"] },
+  "body": { "style": "flat", "colors": ["#cdd3ba", "#aab197"], "edge": "#8d947a" },
+  "text": "#2c3320", "accent": "#2c3a14",
+  "lcd": { "bg": "#9db36b", "text": "#1f2a10" },
+  "keys": { "bg": "#e6eadb", "text": "#2c3320", "shape": "square" },
+  "equalizer": { "style": "lcd", "bars": 18, "segments": 10,
+    "low": "#22300e", "mid": "#22300e", "high": "#22300e", "peak": "#22300e", "peakFall": 1.2 }
+}

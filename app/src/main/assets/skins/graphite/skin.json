@@ -1,0 +1,10 @@
+{
+  "format": 1, "id": "graphite", "name": "Graphite", "author": "Sandy Mind",
+  "background": { "colors": ["#121315", "#24262b"] },
+  "body": { "style": "metal", "colors": ["#3b3e44", "#232428"], "edge": "#5a5e66" },
+  "text": "#c9ccd1", "accent": "#ff8a1f",
+  "lcd": { "bg": "#1a1208", "text": "#ffb347" },
+  "keys": { "bg": "#44474e", "text": "#ececec", "shape": "pill" },
+  "equalizer": { "style": "led", "bars": 16, "segments": 14,
+    "low": "#ff8a1f", "mid": "#ffc35a", "high": "#fff1d0", "peak": "#ffffff", "peakFall": 1.0 }
+}

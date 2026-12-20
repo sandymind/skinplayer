@@ -1,0 +1,10 @@
+{
+  "format": 1, "id": "deep-blue", "name": "Deep Blue", "author": "Sandy Mind",
+  "background": { "colors": ["#04070f", "#0d1838"] },
+  "body": { "style": "metal", "colors": ["#18264f", "#0a1230"], "edge": "#2c4380" },
+  "text": "#bcd3ff", "accent": "#2f7bff",
+  "lcd": { "bg": "#040a17", "text": "#5ee0ff" },
+  "keys": { "bg": "#1d2c58", "text": "#d3e2ff", "shape": "pill" },
+  "equalizer": { "style": "scope", "bars": 24, "segments": 16,
+    "low": "#2f7bff", "mid": "#5ee0ff", "high": "#b6f3ff", "peak": "#ff4fa3", "peakFall": 1.0 }
+}

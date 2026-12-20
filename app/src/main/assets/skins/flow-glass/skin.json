@@ -1,0 +1,10 @@
+{
+  "format": 1, "id": "flow-glass", "name": "Flow Glass", "author": "Sandy Mind",
+  "background": { "colors": ["#090c1f", "#6a2cff", "#00b8f0", "#ff3d8b"], "animate": true },
+  "body": { "style": "glass", "colors": ["#2effffff", "#0fffffff"], "edge": "#4dffffff" },
+  "text": "#eef3ff", "accent": "#00c2ff",
+  "lcd": { "bg": "#40000000", "text": "#ffffff", "glass": true },
+  "keys": { "bg": "#29ffffff", "text": "#ffffff", "shape": "round" },
+  "equalizer": { "style": "led", "bars": 20, "segments": 16, "smooth": true,
+    "low": "#00c2ff", "mid": "#7a5cff", "high": "#ff3d8b", "peak": "#ffffff", "peakFall": 1.1 }
+}
