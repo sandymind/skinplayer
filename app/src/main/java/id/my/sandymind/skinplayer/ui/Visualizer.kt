@@ -14,7 +14,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -66,6 +70,7 @@ private class VizState {
 @Composable
 fun Visualizer(look: EqLook, style: EqStyle, playing: Boolean, idle: Color, modifier: Modifier = Modifier) {
     val state = remember { VizState() }
+    val grid = remember { GridHolder() }
     val tick = remember { mutableLongStateOf(0L) }
     val isPlaying by rememberUpdatedState(playing)
     val currentLook by rememberUpdatedState(look)
@@ -78,8 +83,8 @@ fun Visualizer(look: EqLook, style: EqStyle, playing: Boolean, idle: Color, modi
     Canvas(modifier) {
         if (tick.longValue < 0) return@Canvas // reading the tick redraws every frame
         when (style) {
-            EqStyle.LED -> if (look.smooth) smoothBars(state, look, idle) else ledBars(state, look, idle)
-            EqStyle.LCD -> lcdPixels(state, look, idle)
+            EqStyle.LED -> if (look.smooth) smoothBars(state, look, idle) else ledBars(state, look, idle, grid)
+            EqStyle.LCD -> lcdPixels(state, look, idle, grid)
             EqStyle.SCOPE -> scope(state, look, idle)
         }
     }
@@ -95,24 +100,59 @@ private fun colorAt(look: EqLook, f: Float) = when {
     else -> look.high
 }
 
+/**
+ * Segment grids (LED and LCD styles) hold thousands of cells on a big screen: drawing each one
+ * every frame starved the main thread. The unlit and the fully lit grid are painted once into
+ * two bitmaps; each frame draws the unlit one, then one strip of the lit one per column.
+ */
+private class Grid(val key: List<Any>, val off: ImageBitmap, val on: ImageBitmap)
+
+private class GridHolder { var grid: Grid? = null }
+
+private fun DrawScope.grid(
+    holder: GridHolder, key: List<Any>, cols: Int, rows: Int, colX: (Int) -> Float, colW: Float,
+    rowH: Float, inset: Float, onColor: (Int) -> Color, offColor: Color,
+): Grid {
+    holder.grid?.takeIf { it.key == key }?.let { return it }
+    val w = size.width.toInt().coerceAtLeast(1)
+    val h = size.height.toInt().coerceAtLeast(1)
+    fun paint(color: (Int) -> Color): ImageBitmap {
+        val img = ImageBitmap(w, h)
+        CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(img), Size(w.toFloat(), h.toFloat())) {
+            for (c in 0 until cols) for (r in 0 until rows) drawRect(
+                color(r), Offset(colX(c), h - (r + 1) * rowH + inset), Size(colW, rowH - inset * 2),
+            )
+        }
+        return img
+    }
+    return Grid(key, paint { offColor }, paint(onColor)).also { holder.grid = it }
+}
+
+/** Draws rows [from, to) of column strip [x0, x1) from the lit grid. */
+private fun DrawScope.litStrip(g: Grid, x0: Float, x1: Float, rowH: Float, from: Int, to: Int) {
+    if (to <= from) return
+    val h = g.on.height
+    val left = x0.toInt().coerceIn(0, g.on.width - 1)
+    val right = x1.toInt().coerceIn(left + 1, g.on.width)
+    val top = (h - to * rowH).toInt().coerceIn(0, h - 1)
+    val bottom = (h - from * rowH).toInt().coerceIn(top + 1, h)
+    val o = IntOffset(left, top); val sz = IntSize(right - left, bottom - top)
+    drawImage(g.on, o, sz, o, sz)
+}
+
 /** Style A: segmented LED columns with a peak cap that holds, then falls. */
-private fun DrawScope.ledBars(s: VizState, look: EqLook, idle: Color) {
+private fun DrawScope.ledBars(s: VizState, look: EqLook, idle: Color, holder: GridHolder) {
     val bars = look.bars; val segs = segmentsFor(look.segments)
     val gap = size.width / bars * 0.18f
     val bw = size.width / bars - gap
     val sh = size.height / segs
     val sGap = max(1f, sh * 0.22f)
+    val g = grid(holder, listOf("led", size, bars, segs, look, idle), bars, segs, { i -> i * (bw + gap) + gap / 2 }, bw, sh, sGap / 2,
+        { j -> colorAt(look, (j + 0.5f) / segs) }, idle.copy(alpha = 0.07f))
+    drawImage(g.off)
     for (i in 0 until bars) {
         val x = i * (bw + gap) + gap / 2
-        val lit = (s.level[i] * segs).toInt()
-        for (j in 0 until segs) {
-            val y = size.height - (j + 1) * sh
-            val on = j < lit
-            drawRect(
-                color = if (on) colorAt(look, (j + 0.5f) / segs) else idle.copy(alpha = 0.07f),
-                topLeft = Offset(x, y + sGap / 2), size = Size(bw, sh - sGap),
-            )
-        }
+        litStrip(g, x - gap / 2, x + bw + gap / 2, sh, 0, (s.level[i] * segs).toInt().coerceAtMost(segs))
         val py = size.height - s.peak[i] * size.height
         if (s.peak[i] > 0.02f) drawRect(look.peak, Offset(x, min(py, size.height - sh * 0.5f)), Size(bw, max(2f, sh * 0.32f)))
     }
@@ -138,24 +178,21 @@ private fun DrawScope.smoothBars(s: VizState, look: EqLook, idle: Color) {
 }
 
 /** Style B: a monochrome LCD dot matrix with unlit pixels faintly visible. */
-private fun DrawScope.lcdPixels(s: VizState, look: EqLook, idle: Color) {
+private fun DrawScope.lcdPixels(s: VizState, look: EqLook, idle: Color, holder: GridHolder) {
     val rows = segmentsFor(look.segments, 9.dp.toPx())
     val px = size.height / rows
     val cols = max(look.bars, (size.width / px).toInt())
     val pw = size.width / cols
     val inset = max(1f, px * 0.12f)
+    val g = grid(holder, listOf("lcd", size, rows, cols, look, idle), cols, rows, { c -> c * pw + inset }, pw - inset * 2, px, inset,
+        { look.low }, idle.copy(alpha = 0.10f))
+    drawImage(g.off)
     for (c in 0 until cols) {
         val i = c * look.bars / cols
-        val lit = (s.level[i] * rows).toInt()
+        val lit = (s.level[i] * rows).toInt().coerceAtMost(rows)
+        litStrip(g, c * pw, (c + 1) * pw, px, 0, lit)
         val peakRow = (s.peak[i] * rows).toInt().coerceAtMost(rows - 1)
-        for (r in 0 until rows) {
-            val on = r < lit || (r == peakRow && s.peak[i] > 0.04f)
-            drawRect(
-                color = if (on) look.low else idle.copy(alpha = 0.10f),
-                topLeft = Offset(c * pw + inset, size.height - (r + 1) * px + inset),
-                size = Size(pw - inset * 2, px - inset * 2),
-            )
-        }
+        if (s.peak[i] > 0.04f && peakRow >= lit) litStrip(g, c * pw, (c + 1) * pw, px, peakRow, peakRow + 1)
     }
 }
 

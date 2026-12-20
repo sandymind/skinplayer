@@ -42,6 +42,14 @@ class PlayerUi(private val c: MediaController) : Player.Listener {
 
     fun tick() { positionMs = c.currentPosition }
 
+    /** Live position for lyrics, read without recomposing. */
+    fun positionNow(): Long = c.currentPosition
+
+    /** Drops a deleted song from the queue. */
+    fun removeById(mediaId: String) {
+        for (i in c.mediaItemCount - 1 downTo 0) if (c.getMediaItemAt(i).mediaId == mediaId) c.removeMediaItem(i)
+    }
+
     fun play(tracks: List<Track>, start: Int) {
         if (tracks.isEmpty()) return
         c.setMediaItems(tracks.map { it.toMediaItem() }, start, 0L)

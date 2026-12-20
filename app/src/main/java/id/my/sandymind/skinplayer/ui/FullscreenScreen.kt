@@ -1,0 +1,136 @@
+package id.my.sandymind.skinplayer.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import id.my.sandymind.skinplayer.lyrics.RomaLyricsLink
+import id.my.sandymind.skinplayer.skin.EqStyle
+import id.my.sandymind.skinplayer.skin.Skin
+import kotlinx.coroutines.delay
+
+/**
+ * The equalizer filling the screen, portrait or landscape. Controls stay hidden; one tap shows
+ * them and they fade out again after a few seconds without a touch.
+ */
+@Composable
+fun FullscreenScreen(
+    skin: Skin, player: PlayerUi?, eqStyle: EqStyle, onCycleEq: () -> Unit,
+    lyricsMode: LyricsMode, onCycleLyrics: () -> Unit, link: RomaLyricsLink,
+    onRotate: () -> Unit, onExit: () -> Unit,
+) {
+    BackHandler(onBack = onExit)
+    val landscape = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    var visible by remember { mutableStateOf(true) }
+    var touches by remember { mutableIntStateOf(0) }
+    val poke = { visible = true; touches++ }
+    LaunchedEffect(visible, touches) { if (visible) { delay(3_500); visible = false } }
+    LaunchedEffect(player, player?.playing) { while (player != null) { player.tick(); delay(500) } }
+
+    val key = TextStyle(color = skin.keyText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    SkinBackground(skin) {
+        Box(
+            Modifier.fillMaxSize().background(skin.lcdBg)
+                .pointerInput(Unit) { detectTapGestures { if (visible) visible = false else poke() } }
+                .padding(horizontal = if (landscape) 40.dp else 18.dp, vertical = if (landscape) 18.dp else 36.dp),
+        ) {
+            VisualizerArea(
+                skin, eqStyle, player?.playing == true, lyricsMode, link,
+                position = { player?.positionNow() ?: 0L },
+                lines = if (landscape) 3 else 5, textSize = if (landscape) 18.sp else 20.sp,
+                landscape = landscape, modifier = Modifier.fillMaxSize(),
+            )
+        }
+        AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(600)), modifier = Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
+                // Top: title and the switches.
+                Column(
+                    Modifier.fillMaxWidth().align(Alignment.TopCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)))
+                        .padding(horizontal = 18.dp, vertical = 22.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SkinKey(skin, { onExit() }, Modifier.size(44.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(player?.title.orEmpty(), maxLines = 1, style = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold), modifier = Modifier.basicMarquee())
+                            Text(player?.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp))
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.widthIn(max = 720.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SkinKey(skin, { onCycleEq(); poke() }, Modifier.weight(1f).height(40.dp)) {
+                            Text(when (eqStyle) { EqStyle.LED -> "EQ: LED"; EqStyle.LCD -> "EQ: LCD"; EqStyle.SCOPE -> tr("EQ: Scope", "EQ: Osilo") }, style = key)
+                        }
+                        SkinKey(skin, { onCycleLyrics(); poke() }, Modifier.weight(1f).height(40.dp), lit = lyricsMode != LyricsMode.OFF) {
+                            Text(lyricsModeLabel(lyricsMode), style = if (lyricsMode != LyricsMode.OFF) key.copy(color = skin.keyLit) else key, maxLines = 1)
+                        }
+                        SkinKey(skin, { onRotate(); poke() }, Modifier.weight(0.8f).height(40.dp)) {
+                            Text(if (landscape) tr("Portrait", "Tegak") else tr("Landscape", "Mendatar"), style = key, maxLines = 1)
+                        }
+                    }
+                }
+                // Bottom: seek and transport.
+                Column(
+                    Modifier.fillMaxWidth().align(Alignment.BottomCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+                        .padding(horizontal = 22.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val dur = player?.durationMs ?: 0L
+                    val pos = (player?.positionMs ?: 0L).coerceIn(0L, dur.coerceAtLeast(0L))
+                    SeekBar(if (dur > 0) pos.toFloat() / dur else 0f, Color.White.copy(alpha = 0.3f), Color.White,
+                        { f -> if (dur > 0) player?.seekTo((f * dur).toLong()); poke() }, Modifier.widthIn(max = 640.dp))
+                    Row(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+                        Text(formatTime(pos), style = TextStyle(color = Color.White, fontSize = 12.sp))
+                        Spacer(Modifier.weight(1f))
+                        Text(formatTime(dur), style = TextStyle(color = Color.White, fontSize = 12.sp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SkinKey(skin, { player?.previous(); poke() }, Modifier.size(width = 84.dp, height = 54.dp)) { GlyphIcon(Glyph.PREV, skin.keyText, 18.dp) }
+                        SkinKey(skin, { player?.toggle(); poke() }, Modifier.size(70.dp), round = true, lit = player?.playing == true) {
+                            GlyphIcon(if (player?.playing == true) Glyph.PAUSE else Glyph.PLAY, skin.keyText, 24.dp)
+                        }
+                        SkinKey(skin, { player?.next(); poke() }, Modifier.size(width = 84.dp, height = 54.dp)) { GlyphIcon(Glyph.NEXT, skin.keyText, 18.dp) }
+                    }
+                }
+            }
+        }
+    }
+}

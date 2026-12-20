@@ -12,6 +12,18 @@ By Sandy Mind, Palu.
   **oscilloscope**. Tap the screen or the EQ key to switch.
 - Five built-in skins (Graphite, Clear Glass, Flow Glass, Lime LCD, Deep Blue) and
   import of your own skin as a `.zip`.
+- Remembers the play queue, position, shuffle and repeat, even after the app is closed or
+  the phone restarts (headset play button resumes it).
+- Shows each song's size; long-press a song to add it to a playlist or delete it from the
+  phone (Android asks for confirmation).
+- **Playlists**: make your own, paste a list of `Artist - Title` lines, or import a public
+  Spotify / YouTube Music playlist link through the MediaTools app. Songs not on the phone yet
+  show as text and match by themselves once they appear in `Music/MediaTools`.
+- **Full-screen equalizer**, portrait or landscape: controls hide, a tap shows them and they
+  fade out after a few seconds.
+- **Lyrics from RomaLyrics** (optional, free): with Sandy Mind's RomaLyrics app installed, its
+  synced, romanized lyrics show on the player screen and in full screen, above, over or below
+  the equalizer. Without RomaLyrics the lyrics key only explains where to get it.
 - English / Bahasa Indonesia. No ads, no account, no network use.
 
 ## How the equalizer works
@@ -70,16 +82,37 @@ The built-in skins in `app/src/main/assets/skins/` are working examples.
 
 Skins must be original artwork: don't use other companies' names, logos or images.
 
+## Working with the other Sandy Mind apps
+
+SkinPlayer itself never goes online; the two partner apps do that part.
+
+| App | How SkinPlayer talks to it | What for |
+|---|---|---|
+| MediaTools (`id.my.sandymind.mediatools`) | `startActivityForResult` with action `id.my.sandymind.mediatools.action.READ_PLAYLIST` (link in `EXTRA_TEXT`, result: `name`, `titles[]`, `artists[]`) | Reading a Spotify / YouTube Music playlist |
+| | `startActivity` with `id.my.sandymind.mediatools.action.DOWNLOAD_SONGS` (`titles[]`, `artists[]`) | Downloading missing songs (full build only) |
+| RomaLyrics (`com.sandymind.romalyrics`) | `content://com.sandymind.romalyrics.lyrics/current` (rows `time_ms`, `original`, `romanized`; extras `state`, `title`, `offset_ms`, `synced`) and `call("host_lyrics_visible")` | Lyrics for the song playing; keeps RomaLyrics' own floating notch closed meanwhile |
+
+RomaLyrics only answers apps on its allowlist (`LyricsProvider.ALLOWED`), which holds
+`id.my.sandymind.skinplayer`; change it there if this app's package name changes.
+
+## Build flavors
+
+- `full`: everything, for sharing the APK directly.
+- `play`: for Google Play. Same app, but without the "download with MediaTools" buttons:
+  missing playlist songs only show as text. (`BuildConfig.DOWNLOADS`)
+
 ## Build
 
 Requires the Android SDK and JDK 17+ (built with JDK 21, Gradle 8.14.3, AGP 8.13.1, Kotlin 2.2.21).
 
 ```
-./gradlew assembleDebug      # app/build/outputs/apk/debug/app-debug.apk
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleFullDebug      # app/build/outputs/apk/full/debug/app-full-debug.apk
+adb install -r app/build/outputs/apk/full/debug/app-full-debug.apk
+./gradlew testFullDebugUnitTest  # FFT and playlist matching tests
 ```
 
-`./gradlew assembleRelease` gives a ~4 MB R8-shrunk APK; it is unsigned until a signing key is set up.
+`./gradlew assembleFullRelease` / `assemblePlayRelease` give a ~4 MB R8-shrunk APK; they are
+unsigned until a signing key is set up.
 
 ## Permissions
 

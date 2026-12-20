@@ -21,6 +21,10 @@ class Prefs(context: Context) {
         get() = p.getBoolean("id", Locale.getDefault().language in setOf("in", "id"))
         set(v) = p.edit { putBoolean("id", v) }
 
+    var lyricsMode: LyricsMode
+        get() = LyricsMode.of(p.getString("lyrics", null))
+        set(v) = p.edit { putString("lyrics", v.key) }
+
     var libraryTab: Int
         get() = p.getInt("tab", 0)
         set(v) = p.edit { putInt("tab", v) }

@@ -23,6 +23,14 @@ import id.my.sandymind.skinplayer.library.MusicLibrary
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private lateinit var queue: QueueStore
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val savePosition = object : Runnable {
+        override fun run() {
+            session?.player?.let { if (it.isPlaying) queue.saveState(it) }
+            handler.postDelayed(this, 5_000)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -39,6 +47,23 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         player.repeatMode = Player.REPEAT_MODE_ALL
+        queue = QueueStore(this)
+        queue.load()?.let { saved ->
+            player.setMediaItems(saved.items, saved.index, saved.positionMs)
+            player.shuffleModeEnabled = saved.shuffle
+            player.repeatMode = saved.repeat
+            player.prepare() // ready to continue, but stays paused
+        }
+        player.addListener(object : Player.Listener {
+            override fun onEvents(p: Player, events: Player.Events) {
+                if (events.contains(Player.EVENT_TIMELINE_CHANGED)) queue.saveItems(p)
+                if (events.containsAny(
+                        Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
+                        Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
+                    )) queue.saveState(p)
+            }
+        })
+        handler.postDelayed(savePosition, 5_000)
 
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
@@ -52,6 +77,15 @@ class PlaybackService : MediaSessionService() {
                     mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>,
                 ): ListenableFuture<MutableList<MediaItem>> =
                     Futures.immediateFuture(mediaItems.map { MusicLibrary.resolve(it) }.toMutableList())
+
+                // Headset play button or the system's "resume" card after the service was gone.
+                override fun onPlaybackResumption(
+                    mediaSession: MediaSession, controller: MediaSession.ControllerInfo,
+                ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                    val saved = queue.load()
+                        ?: return Futures.immediateFailedFuture(UnsupportedOperationException("Nothing to resume"))
+                    return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(saved.items, saved.index, saved.positionMs))
+                }
             })
             .build()
     }
@@ -65,6 +99,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(savePosition)
+        session?.player?.let { queue.saveState(it) }
         session?.run { player.release(); release() }
         session = null
         super.onDestroy()

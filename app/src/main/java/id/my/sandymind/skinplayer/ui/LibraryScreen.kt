@@ -3,6 +3,7 @@ package id.my.sandymind.skinplayer.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.my.sandymind.skinplayer.library.Track
+import id.my.sandymind.skinplayer.library.formatSize
 import id.my.sandymind.skinplayer.skin.Skin
 
 private enum class Tab { MEDIATOOLS, SONGS, ARTISTS, ALBUMS }
@@ -53,6 +55,7 @@ fun LibraryScreen(
     onTab: (Int) -> Unit,
     onAskPermission: () -> Unit,
     onPlay: (List<Track>, Int) -> Unit,
+    onTrackMenu: (Track) -> Unit,
     onBack: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.entries.getOrElse(initialTab) { Tab.MEDIATOOLS }) }
@@ -152,8 +155,8 @@ fun LibraryScreen(
                                 )
                                 LazyColumn(Modifier.fillMaxSize()) {
                                     itemsIndexed(list, key = { _, t -> t.id }) { i, t ->
-                                        val sub = listOf(t.artist, formatTime(t.durationMs)).filter { it.isNotBlank() }.joinToString(" · ")
-                                        LcdRow(skin, lcd, t.title, sub, t.uri.toString() == currentId) { onPlay(list, i) }
+                                        val sub = listOf(t.artist, formatTime(t.durationMs), formatSize(t.sizeBytes)).filter { it.isNotBlank() }.joinToString(" · ")
+                                        LcdRow(skin, lcd, t.title, sub, t.uri.toString() == currentId, onLongClick = { onTrackMenu(t) }) { onPlay(list, i) }
                                     }
                                 }
                             }
@@ -167,12 +170,12 @@ fun LibraryScreen(
 
 /** A menu line on the LCD; the selected one is drawn inverted, like an old phone menu. */
 @Composable
-private fun LcdRow(skin: Skin, lcd: TextStyle, title: String, sub: String, selected: Boolean, onClick: () -> Unit) {
-    val fg = if (selected) skin.lcdBg.copy(alpha = 1f) else skin.lcdText
+fun LcdRow(skin: Skin, lcd: TextStyle, title: String, sub: String, selected: Boolean, dim: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    val fg = if (selected) skin.lcdBg.copy(alpha = 1f) else skin.lcdText.copy(alpha = if (dim) 0.5f else 1f)
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
             .then(if (selected) Modifier.background(skin.lcdText) else Modifier)
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp)
+            .combinedClickable(onLongClick = onLongClick, onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = lcd.copy(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold))
         if (sub.isNotBlank()) Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = lcd.copy(color = fg.copy(alpha = 0.75f), fontSize = 12.sp))
@@ -180,7 +183,7 @@ private fun LcdRow(skin: Skin, lcd: TextStyle, title: String, sub: String, selec
 }
 
 @Composable
-private fun Message(lcd: TextStyle, text: String, action: String? = null, skin: Skin? = null, onAction: () -> Unit = {}) {
+fun Message(lcd: TextStyle, text: String, action: String? = null, skin: Skin? = null, onAction: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text, style = lcd.copy(fontSize = 14.sp))
         if (action != null && skin != null) {

@@ -17,6 +17,14 @@ android {
         versionName = "0.1.0"
     }
 
+    // full: everything, shared as an APK. play: for Google Play, without the "download with
+    // MediaTools" buttons (Play doesn't allow helping to download from YouTube).
+    flavorDimensions += "store"
+    productFlavors {
+        create("full") { dimension = "store"; buildConfigField("boolean", "DOWNLOADS", "true") }
+        create("play") { dimension = "store"; buildConfigField("boolean", "DOWNLOADS", "false") }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true

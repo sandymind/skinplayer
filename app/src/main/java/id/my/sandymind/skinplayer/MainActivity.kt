@@ -1,20 +1,30 @@
 package id.my.sandymind.skinplayer
 
 import android.Manifest
+import android.app.RecoverableSecurityException
 import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color as AColor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
+import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,32 +33,65 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import id.my.sandymind.skinplayer.interop.MediaToolsLink
 import id.my.sandymind.skinplayer.library.MusicLibrary
 import id.my.sandymind.skinplayer.library.Track
+import id.my.sandymind.skinplayer.library.formatSize
+import id.my.sandymind.skinplayer.lyrics.LyricsStatus
+import id.my.sandymind.skinplayer.lyrics.RomaLyricsLink
 import id.my.sandymind.skinplayer.playback.PlaybackService
+import id.my.sandymind.skinplayer.playlist.Playlist
+import id.my.sandymind.skinplayer.playlist.PlaylistItem
+import id.my.sandymind.skinplayer.playlist.PlaylistStore
 import id.my.sandymind.skinplayer.skin.EqStyle
 import id.my.sandymind.skinplayer.skin.Skin
 import id.my.sandymind.skinplayer.skin.SkinRepository
 import id.my.sandymind.skinplayer.ui.AboutScreen
+import id.my.sandymind.skinplayer.ui.DialogKey
+import id.my.sandymind.skinplayer.ui.DialogKeys
+import id.my.sandymind.skinplayer.ui.DialogText
+import id.my.sandymind.skinplayer.ui.FullscreenScreen
 import id.my.sandymind.skinplayer.ui.LibraryScreen
 import id.my.sandymind.skinplayer.ui.LocalIndonesian
+import id.my.sandymind.skinplayer.ui.LyricsMode
+import id.my.sandymind.skinplayer.ui.MenuLine
+import id.my.sandymind.skinplayer.ui.NameDialog
 import id.my.sandymind.skinplayer.ui.PlayerScreen
 import id.my.sandymind.skinplayer.ui.PlayerUi
+import id.my.sandymind.skinplayer.ui.PlaylistActions
+import id.my.sandymind.skinplayer.ui.PlaylistScreen
 import id.my.sandymind.skinplayer.ui.Prefs
+import id.my.sandymind.skinplayer.ui.SkinDialog
 import id.my.sandymind.skinplayer.ui.SkinScreen
+import id.my.sandymind.skinplayer.ui.tr
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { PLAYER, LIBRARY, SKINS, ABOUT }
+private enum class Screen { PLAYER, LIBRARY, PLAYLISTS, FULL, SKINS, ABOUT }
+
+/** Dialogs opened from outside a screen. */
+private sealed interface Popup {
+    data class TrackMenu(val track: Track) : Popup
+    data class AddTo(val track: Track) : Popup
+    data class ConfirmDelete(val track: Track) : Popup
+    data object NeedRomaLyrics : Popup
+    data object NeedMediaTools : Popup
+}
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: Prefs
     private lateinit var skinRepo: SkinRepository
+    private lateinit var playlistStore: PlaylistStore
+    private lateinit var lyrics: RomaLyricsLink
 
     private var player by mutableStateOf<PlayerUi?>(null)
     private var controller: MediaController? = null
@@ -58,22 +101,56 @@ class MainActivity : ComponentActivity() {
     private var skin by mutableStateOf<Skin?>(null)
     private var eqOverride by mutableStateOf<EqStyle?>(null)
     private var indonesian by mutableStateOf(true)
+    private var lyricsMode by mutableStateOf(LyricsMode.OFF)
+    private var playlists by mutableStateOf<List<Playlist>>(emptyList())
+    private var screen by mutableStateOf(Screen.PLAYER)
+    private var openPlaylist by mutableStateOf<String?>(null)
+    private var popup by mutableStateOf<Popup?>(null)
+    private var resumed by mutableStateOf(false)
+    private var mediaToolsCanImport by mutableStateOf(false)
 
     private val audioPermission =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    // ── Deleting songs: Android asks the user itself for files other apps (MediaTools) made. ──
+    private var pendingDelete: Track? = null
+    private val deleteRequest = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val t = pendingDelete ?: return@registerForActivityResult
+        pendingDelete = null
+        if (r.resultCode != RESULT_OK) return@registerForActivityResult
+        // Android 11+ already deleted it; Android 10 only granted access, so delete now.
+        if (Build.VERSION.SDK_INT < 30) runCatching { contentResolver.delete(t.uri, null, null) }
+        onDeleted(t)
+    }
+
+    private var pendingImportLink: String? = null
+    private val importRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val link = pendingImportLink
+        pendingImportLink = null
+        if (r.resultCode != RESULT_OK) return@registerForActivityResult
+        val (name, items) = MediaToolsLink.parseResult(r.data) ?: return@registerForActivityResult
+        val p = Playlist(PlaylistStore.newId(), name.ifBlank { "Playlist" }, items, link)
+        savePlaylists(playlists + p)
+        openPlaylist = p.id
+        screen = Screen.PLAYLISTS
+        toast(if (indonesian) "Playlist diimpor: ${items.size} lagu" else "Playlist imported: ${items.size} songs")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         skinRepo = SkinRepository(this)
+        playlistStore = PlaylistStore(this)
+        lyrics = RomaLyricsLink(this)
         eqOverride = prefs.eqOverride
         indonesian = prefs.indonesian
+        lyricsMode = prefs.lyricsMode
         hasPermission = granted(audioPermission)
+        playlists = playlistStore.load()
         loadSkins()
 
         setContent {
             val current = skin ?: return@setContent
-            var screen by rememberSaveable { mutableStateOf(Screen.PLAYER) }
             var skinMessage by rememberSaveable { mutableStateOf<String?>(null) }
             val scope = rememberCoroutineScope()
 
@@ -105,23 +182,51 @@ class MainActivity : ComponentActivity() {
                 else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
                 enableEdgeToEdge(style, style)
             }
+            LaunchedEffect(screen) { applyFullscreen(screen == Screen.FULL) }
+
+            // Follow RomaLyrics while its lyrics are on screen, and keep its own notch closed meanwhile.
+            val showingLyrics = lyricsMode != LyricsMode.OFF && resumed && lyrics.available &&
+                (screen == Screen.PLAYER || screen == Screen.FULL)
+            LaunchedEffect(showingLyrics, player?.title) {
+                if (!showingLyrics) { lyrics.stop(); return@LaunchedEffect }
+                lyrics.start(player?.title.orEmpty())
+                while (true) {
+                    if (player?.playing == true && lyrics.status == LyricsStatus.LOADED) lyrics.setHostVisible(true)
+                    delay(5_000)
+                }
+            }
 
             CompositionLocalProvider(LocalIndonesian provides indonesian) {
                 MaterialTheme(colorScheme = if (current.dark) darkColorScheme() else lightColorScheme()) {
+                    val eqStyle = eqOverride ?: current.eq.style
                     when (screen) {
                         Screen.PLAYER -> PlayerScreen(
-                            skin = current, player = player, eqStyle = eqOverride ?: current.eq.style,
-                            onCycleEq = { setEq((eqOverride ?: current.eq.style).next(), current) },
+                            skin = current, player = player, eqStyle = eqStyle,
+                            onCycleEq = { setEq(eqStyle.next(), current) },
                             startList = { tracks.orEmpty().filter { it.fromMediaTools }.ifEmpty { tracks.orEmpty() } },
                             onLibrary = { screen = Screen.LIBRARY },
+                            onPlaylists = { screen = Screen.PLAYLISTS },
+                            lyricsMode = lyricsMode, onCycleLyrics = { cycleLyrics() }, link = lyrics,
+                            onFullscreen = { screen = Screen.FULL },
                             onSkins = { skinMessage = null; screen = Screen.SKINS },
                             onAbout = { screen = Screen.ABOUT },
+                        )
+                        Screen.FULL -> FullscreenScreen(
+                            skin = current, player = player, eqStyle = eqStyle, onCycleEq = { setEq(eqStyle.next(), current) },
+                            lyricsMode = lyricsMode, onCycleLyrics = { cycleLyrics() }, link = lyrics,
+                            onRotate = { rotate() }, onExit = { screen = Screen.PLAYER },
                         )
                         Screen.LIBRARY -> LibraryScreen(
                             skin = current, tracks = tracks, hasPermission = hasPermission, currentId = player?.mediaId,
                             initialTab = prefs.libraryTab, onTab = { prefs.libraryTab = it },
                             onAskPermission = { askPermissions.launch(arrayOf(audioPermission)) },
                             onPlay = { list, i -> player?.play(list, i); screen = Screen.PLAYER },
+                            onTrackMenu = { popup = Popup.TrackMenu(it) },
+                            onBack = { screen = Screen.PLAYER },
+                        )
+                        Screen.PLAYLISTS -> PlaylistScreen(
+                            skin = current, playlists = playlists, tracks = tracks.orEmpty(), currentId = player?.mediaId,
+                            openId = openPlaylist, onOpen = { openPlaylist = it }, actions = playlistActions(),
                             onBack = { screen = Screen.PLAYER },
                         )
                         Screen.SKINS -> SkinScreen(
@@ -141,9 +246,137 @@ class MainActivity : ComponentActivity() {
                             onBack = { screen = Screen.PLAYER },
                         )
                     }
+                    Popups(current)
                 }
             }
         }
+    }
+
+    @Composable
+    private fun Popups(skin: Skin) {
+        val close = { popup = null }
+        when (val p = popup) {
+            null -> {}
+            is Popup.TrackMenu -> SkinDialog(skin, p.track.title, close) {
+                DialogText(skin, listOf(p.track.artist, formatSize(p.track.sizeBytes), p.track.folder.trimEnd('/')).filter { it.isNotBlank() }.joinToString(" · "), 0.7f)
+                MenuLine(skin, tr("Add to playlist", "Tambah ke playlist"), { popup = Popup.AddTo(p.track) })
+                MenuLine(skin, tr("Delete from phone", "Hapus dari HP"), {
+                    if (Build.VERSION.SDK_INT >= 30) { popup = null; deleteTrack(p.track) } else popup = Popup.ConfirmDelete(p.track)
+                }, sub = tr("Frees ${formatSize(p.track.sizeBytes)}", "Mengosongkan ${formatSize(p.track.sizeBytes)}"))
+            }
+            is Popup.AddTo -> {
+                var naming by rememberSaveable { mutableStateOf(false) }
+                if (naming) NameDialog(skin, tr("New playlist", "Playlist baru"), close) { name ->
+                    savePlaylists(playlists + Playlist(PlaylistStore.newId(), name, listOf(p.track.toItem())))
+                    toast(if (indonesian) "Ditambahkan ke $name" else "Added to $name"); popup = null
+                } else SkinDialog(skin, tr("Add to playlist", "Tambah ke playlist"), close) {
+                    playlists.forEach { pl ->
+                        MenuLine(skin, pl.name, {
+                            savePlaylists(playlists.map { if (it.id == pl.id) it.copy(items = it.items + p.track.toItem()) else it })
+                            toast(if (indonesian) "Ditambahkan ke ${pl.name}" else "Added to ${pl.name}"); popup = null
+                        }, sub = tr("${pl.items.size} songs", "${pl.items.size} lagu"))
+                    }
+                    DialogKey(skin, tr("New playlist…", "Playlist baru…"), { naming = true })
+                }
+            }
+            is Popup.ConfirmDelete -> SkinDialog(skin, tr("Delete this song?", "Hapus lagu ini?"), close) {
+                DialogText(skin, tr("\"${p.track.title}\" (${formatSize(p.track.sizeBytes)}) is deleted from your phone. This can't be undone.",
+                    "\"${p.track.title}\" (${formatSize(p.track.sizeBytes)}) dihapus dari HP. Tidak bisa dibatalkan."))
+                DialogKeys(skin, tr("Cancel", "Batal"), tr("Delete", "Hapus"), close) { popup = null; deleteTrack(p.track) }
+            }
+            Popup.NeedRomaLyrics -> SkinDialog(skin, tr("Lyrics come from RomaLyrics", "Lirik dari RomaLyrics"), close) {
+                DialogText(skin, if (lyrics.status == LyricsStatus.NEEDS_UPDATE) tr(
+                    "Your RomaLyrics is too old to share lyrics. Update it, then turn lyrics on here.",
+                    "Versi RomaLyrics Anda belum bisa berbagi lirik. Perbarui dulu, lalu nyalakan lirik di sini.")
+                else tr(
+                    "Synced lyrics with romanization (Korean, Japanese, Chinese, Arabic) are shown by Sandy Mind's RomaLyrics app. Install it to see lyrics here.",
+                    "Lirik tersinkron dengan romanisasi (Korea, Jepang, Tionghoa, Arab) disediakan aplikasi RomaLyrics dari Sandy Mind. Pasang dulu agar lirik tampil di sini."))
+                DialogKeys(skin, tr("Close", "Tutup"), if (lyrics.status == LyricsStatus.NEEDS_UPDATE) tr("Update", "Perbarui") else tr("Get RomaLyrics", "Pasang RomaLyrics"), close) {
+                    popup = null; lyrics.openStore(this@MainActivity)
+                }
+            }
+            Popup.NeedMediaTools -> SkinDialog(skin, "MediaTools", close) {
+                DialogText(skin, tr(
+                    "Importing Spotify / YouTube Music playlists and downloading songs use Sandy Mind's MediaTools app (version with playlist support). Songs it downloads land in Music/MediaTools and show up here by themselves.",
+                    "Impor playlist Spotify / YouTube Music dan unduh lagu memakai aplikasi MediaTools dari Sandy Mind (versi yang mendukung playlist). Lagu yang diunduh masuk ke Music/MediaTools dan otomatis tampil di sini."))
+                DialogKeys(skin, tr("Close", "Tutup"), tr("Get MediaTools", "Ambil MediaTools"), close) {
+                    popup = null
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MEDIATOOLS_URL))) }
+                }
+            }
+        }
+    }
+
+    private fun playlistActions() = PlaylistActions(
+        create = { name, items ->
+            val p = Playlist(PlaylistStore.newId(), name, items)
+            savePlaylists(playlists + p); openPlaylist = p.id
+        },
+        delete = { p -> savePlaylists(playlists.filter { it.id != p.id }) },
+        removeItem = { p, i -> savePlaylists(playlists.map { if (it.id == p.id) it.copy(items = it.items.filterIndexed { j, _ -> j != i }) else it }) },
+        play = { list, i -> if (list.isNotEmpty()) { player?.play(list, i.coerceAtLeast(0)); screen = Screen.PLAYER } },
+        importLink = if (mediaToolsCanImport) { link ->
+            pendingImportLink = link
+            runCatching { importRequest.launch(MediaToolsLink.readPlaylistIntent(link)) }.onFailure { popup = Popup.NeedMediaTools }
+        } else null,
+        download = if (BuildConfig.DOWNLOADS && mediaToolsCanImport) { items ->
+            runCatching { startActivity(MediaToolsLink.downloadIntent(items)) }.onFailure { popup = Popup.NeedMediaTools }
+        } else null,
+        // The Play build never points at MediaTools.
+        needMediaTools = if (BuildConfig.DOWNLOADS) ({ popup = Popup.NeedMediaTools }) else null,
+    )
+
+    private fun Track.toItem() = PlaylistItem(title, artist, id)
+
+    private fun savePlaylists(list: List<Playlist>) {
+        playlists = list
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { playlistStore.save(list) } }
+    }
+
+    private fun cycleLyrics() {
+        if (!lyrics.available) { lyrics.refreshInstall() }
+        if (!lyrics.available) { popup = Popup.NeedRomaLyrics; return }
+        lyricsMode = lyricsMode.next()
+        prefs.lyricsMode = lyricsMode
+    }
+
+    private fun deleteTrack(t: Track) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            pendingDelete = t
+            val pi = MediaStore.createDeleteRequest(contentResolver, listOf(t.uri))
+            deleteRequest.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+        } else try {
+            if (contentResolver.delete(t.uri, null, null) > 0) onDeleted(t)
+        } catch (e: RecoverableSecurityException) {
+            pendingDelete = t
+            deleteRequest.launch(IntentSenderRequest.Builder(e.userAction.actionIntent.intentSender).build())
+        }
+    }
+
+    private fun onDeleted(t: Track) {
+        player?.removeById(t.uri.toString())
+        tracks = tracks?.filter { it.id != t.id }
+        toast(if (indonesian) "Dihapus: ${t.title} (${formatSize(t.sizeBytes)})" else "Deleted: ${t.title} (${formatSize(t.sizeBytes)})")
+        reloadLibrary()
+    }
+
+    /** Full screen hides the system bars and keeps the screen on; leaving it undoes both. */
+    private fun applyFullscreen(on: Boolean) {
+        val ctl = WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctl.hide(WindowInsetsCompat.Type.systemBars())
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            ctl.show(WindowInsetsCompat.Type.systemBars())
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    private fun rotate() {
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
     override fun onStart() {
@@ -158,8 +391,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         hasPermission = granted(audioPermission)
+        lyrics.refreshInstall()
+        mediaToolsCanImport = MediaToolsLink.canImport(this)
         reloadLibrary() // picks up songs MediaTools downloaded meanwhile
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
     }
 
     override fun onStop() {
@@ -186,5 +427,11 @@ class MainActivity : ComponentActivity() {
         eqOverride = v; prefs.eqOverride = v
     }
 
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
     private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+    private companion object {
+        const val MEDIATOOLS_URL = "https://github.com/sandymind/mediatools-android/releases"
+    }
 }

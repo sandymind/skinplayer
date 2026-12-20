@@ -45,6 +45,11 @@ fun PlayerScreen(
     onCycleEq: () -> Unit,
     startList: () -> List<id.my.sandymind.skinplayer.library.Track>,
     onLibrary: () -> Unit,
+    onPlaylists: () -> Unit,
+    lyricsMode: LyricsMode,
+    onCycleLyrics: () -> Unit,
+    link: id.my.sandymind.skinplayer.lyrics.RomaLyricsLink,
+    onFullscreen: () -> Unit,
     onSkins: () -> Unit,
     onAbout: () -> Unit,
 ) {
@@ -119,7 +124,11 @@ fun PlayerScreen(
                                 onCycleEq(); eqLabelUntil = System.currentTimeMillis() + 1200
                             }
                     ) {
-                        Visualizer(skin.eq, eqStyle, player?.playing == true, skin.lcdText, Modifier.fillMaxSize())
+                        VisualizerArea(
+                            skin, eqStyle, player?.playing == true, lyricsMode, link,
+                            position = { player?.positionNow() ?: 0L }, lines = 5, textSize = 15.sp,
+                            landscape = false, modifier = Modifier.fillMaxSize(),
+                        )
                         if (eqLabelUntil > now) Text(
                             when (eqStyle) { EqStyle.LED -> "LED BAR"; EqStyle.LCD -> tr("LCD PIXEL", "LCD PIKSEL"); EqStyle.SCOPE -> tr("SCOPE", "OSILOSKOP") },
                             style = lcd.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
@@ -142,27 +151,40 @@ fun PlayerScreen(
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
             // Transport keys.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                SkinKey(skin, { player?.previous() }, Modifier.weight(1f).height(58.dp)) { GlyphIcon(Glyph.PREV, skin.keyText, 20.dp) }
-                SkinKey(skin, { player?.toggle(startList) }, Modifier.size(76.dp), round = true, lit = player?.playing == true) {
+                SkinKey(skin, { player?.previous() }, Modifier.weight(1f).height(54.dp)) { GlyphIcon(Glyph.PREV, skin.keyText, 20.dp) }
+                SkinKey(skin, { player?.toggle(startList) }, Modifier.size(68.dp), round = true, lit = player?.playing == true) {
                     GlyphIcon(if (player?.playing == true) Glyph.PAUSE else Glyph.PLAY, skin.keyText, 26.dp)
                 }
-                SkinKey(skin, { player?.next() }, Modifier.weight(1f).height(58.dp)) { GlyphIcon(Glyph.NEXT, skin.keyText, 20.dp) }
+                SkinKey(skin, { player?.next() }, Modifier.weight(1f).height(54.dp)) { GlyphIcon(Glyph.NEXT, skin.keyText, 20.dp) }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
+            // A 3×3 keypad, like the number keys of an old phone.
             val key = body.copy(color = skin.keyText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoftKey(skin, tr("Library", "Pustaka"), key, onLibrary, Modifier.weight(1f))
-                SoftKey(skin, tr("Shuffle", "Acak"), key, { player?.toggleShuffle() }, Modifier.weight(1f), lit = player?.shuffle == true)
-                SoftKey(skin, tr("Repeat", "Ulang"), key, { player?.cycleRepeat() }, Modifier.weight(1f), lit = player?.repeat != Player.REPEAT_MODE_OFF)
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoftKey(skin, "EQ", key, { onCycleEq(); eqLabelUntil = System.currentTimeMillis() + 1200 }, Modifier.weight(1f))
-                SoftKey(skin, "Skin", key, onSkins, Modifier.weight(1f))
-                SoftKey(skin, tr("About", "Tentang"), key, onAbout, Modifier.weight(1f))
+            val rows = listOf(
+                listOf(
+                    Triple(tr("Library", "Pustaka"), onLibrary, false),
+                    Triple("Playlist", onPlaylists, false),
+                    Triple(tr("Lyrics", "Lirik"), onCycleLyrics, lyricsMode != LyricsMode.OFF),
+                ),
+                listOf(
+                    Triple(tr("Shuffle", "Acak"), { player?.toggleShuffle(); Unit }, player?.shuffle == true),
+                    Triple(tr("Repeat", "Ulang"), { player?.cycleRepeat(); Unit }, player?.repeat != Player.REPEAT_MODE_OFF),
+                    Triple("EQ", { onCycleEq(); eqLabelUntil = System.currentTimeMillis() + 1200 }, false),
+                ),
+                listOf(
+                    Triple(tr("Full screen", "Layar penuh"), onFullscreen, false),
+                    Triple("Skin", onSkins, false),
+                    Triple(tr("About", "Tentang"), onAbout, false),
+                ),
+            )
+            rows.forEachIndexed { r, row ->
+                if (r > 0) Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { (label, action, lit) -> SoftKey(skin, label, key, action, Modifier.weight(1f), lit = lit) }
+                }
             }
         }
     }
@@ -170,7 +192,7 @@ fun PlayerScreen(
 
 @Composable
 private fun SoftKey(skin: Skin, label: String, style: TextStyle, onClick: () -> Unit, modifier: Modifier, lit: Boolean = false) {
-    SkinKey(skin, onClick, modifier.height(44.dp), lit = lit) {
+    SkinKey(skin, onClick, modifier.height(42.dp), lit = lit) {
         Text(label, style = if (lit) style.copy(color = skin.keyLit) else style, maxLines = 1)
     }
 }
