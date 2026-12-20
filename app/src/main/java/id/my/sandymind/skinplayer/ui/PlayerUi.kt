@@ -45,6 +45,26 @@ class PlayerUi(private val c: MediaController) : Player.Listener {
     /** Live position for lyrics, read without recomposing. */
     fun positionNow(): Long = c.currentPosition
 
+    /**
+     * Puts [item] (same song, new tags) back into the queue. The file's bytes changed under the
+     * player, so the item is reloaded rather than only relabelled; the current song keeps its spot.
+     */
+    fun reload(item: androidx.media3.common.MediaItem, resumeAt: Long, play: Boolean) {
+        val current = c.currentMediaItemIndex
+        for (i in 0 until c.mediaItemCount) {
+            if (c.getMediaItemAt(i).mediaId != item.mediaId) continue
+            c.removeMediaItem(i)
+            c.addMediaItem(i, item)
+        }
+        if (c.mediaItemCount > 0 && current in 0 until c.mediaItemCount) {
+            c.seekTo(current, resumeAt)
+            c.prepare()
+            if (play) c.play()
+        }
+    }
+
+    fun pause() = c.pause()
+
     /** Drops a deleted song from the queue. */
     fun removeById(mediaId: String) {
         for (i in c.mediaItemCount - 1 downTo 0) if (c.getMediaItemAt(i).mediaId == mediaId) c.removeMediaItem(i)

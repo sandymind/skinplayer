@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +52,7 @@ fun PlayerScreen(
     onCycleLyrics: () -> Unit,
     link: id.my.sandymind.skinplayer.lyrics.RomaLyricsLink,
     onFullscreen: () -> Unit,
+    onArt: () -> Unit,
     onSkins: () -> Unit,
     onAbout: () -> Unit,
 ) {
@@ -107,16 +110,28 @@ fun PlayerScreen(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    val title = player?.title?.ifBlank { null } ?: tr("No song selected", "Belum ada lagu")
-                    Text(
-                        title, maxLines = 1,
-                        style = lcd.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
-                        modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
-                    )
-                    Text(
-                        player?.artist?.ifBlank { null } ?: if (player?.count == 0 || player == null) tr("Open the library to pick music", "Buka pustaka untuk memilih lagu") else "",
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, style = lcd.copy(fontSize = 13.sp),
-                    )
+                    // Cover next to the title; tapping it opens the tag editor.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val hasSong = player?.mediaId != null
+                        AlbumArt(
+                            player?.mediaId,
+                            Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = hasSong, onClick = onArt),
+                        ) { ArtPlaceholder(skin.lcdText, Modifier.fillMaxSize()) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                        val title = player?.title?.ifBlank { null } ?: tr("No song selected", "Belum ada lagu")
+                        Text(
+                            title, maxLines = 1,
+                            style = lcd.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                            modifier = Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500),
+                        )
+                        Text(
+                            player?.artist?.ifBlank { null } ?: if (player?.count == 0 || player == null) tr("Open the library to pick music", "Buka pustaka untuk memilih lagu") else "",
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = lcd.copy(fontSize = 13.sp),
+                        )
+                        }
+                    }
                     Spacer(Modifier.height(10.dp))
                     Box(
                         Modifier.fillMaxWidth().weight(1f)

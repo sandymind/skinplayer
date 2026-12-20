@@ -52,6 +52,10 @@ import id.my.sandymind.skinplayer.playlist.PlaylistStore
 import id.my.sandymind.skinplayer.skin.EqStyle
 import id.my.sandymind.skinplayer.skin.Skin
 import id.my.sandymind.skinplayer.skin.SkinRepository
+import id.my.sandymind.skinplayer.tags.TagData
+import id.my.sandymind.skinplayer.tags.TagEditor
+import id.my.sandymind.skinplayer.ui.ArtCache
+import id.my.sandymind.skinplayer.ui.TagScreen
 import id.my.sandymind.skinplayer.ui.AboutScreen
 import id.my.sandymind.skinplayer.ui.DialogKey
 import id.my.sandymind.skinplayer.ui.DialogKeys
@@ -76,7 +80,7 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { PLAYER, LIBRARY, PLAYLISTS, FULL, SKINS, ABOUT }
+private enum class Screen { PLAYER, LIBRARY, PLAYLISTS, FULL, SKINS, ABOUT, TAGS }
 
 /** Dialogs opened from outside a screen. */
 private sealed interface Popup {
@@ -108,6 +112,10 @@ class MainActivity : ComponentActivity() {
     private var popup by mutableStateOf<Popup?>(null)
     private var resumed by mutableStateOf(false)
     private var mediaToolsCanImport by mutableStateOf(false)
+    private var editing by mutableStateOf<Track?>(null)
+    private var tagSaving by mutableStateOf(false)
+    private var tagError by mutableStateOf<String?>(null)
+    private var tagsFrom = Screen.PLAYER
 
     private val audioPermission =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -121,6 +129,57 @@ class MainActivity : ComponentActivity() {
         // Android 11+ already deleted it; Android 10 only granted access, so delete now.
         if (Build.VERSION.SDK_INT < 30) runCatching { contentResolver.delete(t.uri, null, null) }
         onDeleted(t)
+    }
+
+    // ── Saving tags: like deleting, Android asks first for files other apps made. ──
+    private var pendingTags: Pair<Track, TagData>? = null
+    private val writeRequest = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val (t, data) = pendingTags ?: return@registerForActivityResult
+        pendingTags = null
+        if (r.resultCode == RESULT_OK) writeTags(t, data) else tagSaving = false
+    }
+
+    private fun openTags(t: Track, from: Screen) {
+        editing = t; tagError = null; tagSaving = false; tagsFrom = from; screen = Screen.TAGS
+    }
+
+    private fun saveTags(t: Track, data: TagData) {
+        tagSaving = true; tagError = null
+        if (Build.VERSION.SDK_INT >= 30) {
+            pendingTags = t to data
+            val pi = MediaStore.createWriteRequest(contentResolver, listOf(t.uri))
+            writeRequest.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+        } else writeTags(t, data)
+    }
+
+    private fun writeTags(t: Track, data: TagData) {
+        val id = t.uri.toString()
+        val wasCurrent = player?.mediaId == id
+        val wasPlaying = wasCurrent && player?.playing == true
+        val at = if (wasCurrent) player?.positionNow() ?: 0L else 0L
+        // The player must not read the file while it is rewritten.
+        if (wasCurrent) player?.pause()
+        lifecycleScope.launch {
+            TagEditor.write(this@MainActivity, t.uri, data).onSuccess {
+                val updated = t.copy(title = data.title.ifBlank { t.title }, artist = data.artist, album = data.album)
+                player?.reload(updated.toMediaItem(), at, wasPlaying)
+                ArtCache.invalidate()
+                tracks = tracks?.map { if (it.id == t.id) updated else it }
+                reloadLibrary()
+                tagSaving = false
+                toast(if (indonesian) "Tag disimpan" else "Tags saved")
+                screen = tagsFrom
+            }.onFailure { e ->
+                if (Build.VERSION.SDK_INT < 30 && e is RecoverableSecurityException) {
+                    pendingTags = t to data
+                    writeRequest.launch(IntentSenderRequest.Builder(e.userAction.actionIntent.intentSender).build())
+                    return@launch
+                }
+                tagSaving = false
+                if (wasPlaying) player?.toggle()
+                tagError = (if (indonesian) "Gagal menyimpan: " else "Couldn't save: ") + (e.message ?: e.javaClass.simpleName)
+            }
+        }
     }
 
     private var pendingImportLink: String? = null
@@ -208,6 +267,7 @@ class MainActivity : ComponentActivity() {
                             onPlaylists = { screen = Screen.PLAYLISTS },
                             lyricsMode = lyricsMode, onCycleLyrics = { cycleLyrics() }, link = lyrics,
                             onFullscreen = { screen = Screen.FULL },
+                            onArt = { tracks?.firstOrNull { it.uri.toString() == player?.mediaId }?.let { openTags(it, Screen.PLAYER) } },
                             onSkins = { skinMessage = null; screen = Screen.SKINS },
                             onAbout = { screen = Screen.ABOUT },
                         )
@@ -240,6 +300,9 @@ class MainActivity : ComponentActivity() {
                             onImport = { importZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                             onBack = { screen = Screen.PLAYER },
                         )
+                        Screen.TAGS -> editing?.let { t ->
+                            TagScreen(current, t, tagSaving, tagError, onSave = { saveTags(t, it) }, onBack = { screen = tagsFrom })
+                        } ?: run { screen = Screen.PLAYER }
                         Screen.ABOUT -> AboutScreen(
                             skin = current, version = BuildConfig.VERSION_NAME, indonesian = indonesian,
                             onLanguage = { indonesian = it; prefs.indonesian = it },
@@ -260,6 +323,7 @@ class MainActivity : ComponentActivity() {
             is Popup.TrackMenu -> SkinDialog(skin, p.track.title, close) {
                 DialogText(skin, listOf(p.track.artist, formatSize(p.track.sizeBytes), p.track.folder.trimEnd('/')).filter { it.isNotBlank() }.joinToString(" · "), 0.7f)
                 MenuLine(skin, tr("Add to playlist", "Tambah ke playlist"), { popup = Popup.AddTo(p.track) })
+                MenuLine(skin, tr("Edit tags & cover", "Edit tag & cover"), { popup = null; openTags(p.track, screen) })
                 MenuLine(skin, tr("Delete from phone", "Hapus dari HP"), {
                     if (Build.VERSION.SDK_INT >= 30) { popup = null; deleteTrack(p.track) } else popup = Popup.ConfirmDelete(p.track)
                 }, sub = tr("Frees ${formatSize(p.track.sizeBytes)}", "Mengosongkan ${formatSize(p.track.sizeBytes)}"))
@@ -315,7 +379,8 @@ class MainActivity : ComponentActivity() {
         delete = { p -> savePlaylists(playlists.filter { it.id != p.id }) },
         removeItem = { p, i -> savePlaylists(playlists.map { if (it.id == p.id) it.copy(items = it.items.filterIndexed { j, _ -> j != i }) else it }) },
         play = { list, i -> if (list.isNotEmpty()) { player?.play(list, i.coerceAtLeast(0)); screen = Screen.PLAYER } },
-        importLink = if (mediaToolsCanImport) { link ->
+        // Like downloading, importing goes through MediaTools: the Play build shows neither.
+        importLink = if (BuildConfig.DOWNLOADS && mediaToolsCanImport) { link ->
             pendingImportLink = link
             runCatching { importRequest.launch(MediaToolsLink.readPlaylistIntent(link)) }.onFailure { popup = Popup.NeedMediaTools }
         } else null,
@@ -364,13 +429,15 @@ class MainActivity : ComponentActivity() {
     private fun applyFullscreen(on: Boolean) {
         val ctl = WindowCompat.getInsetsController(window, window.decorView)
         if (on) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
             ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             ctl.hide(WindowInsetsCompat.Type.systemBars())
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             ctl.show(WindowInsetsCompat.Type.systemBars())
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            // The device-style body is drawn for portrait; only full screen turns sideways.
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
 

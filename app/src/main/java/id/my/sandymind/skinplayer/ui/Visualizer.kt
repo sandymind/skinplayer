@@ -82,6 +82,8 @@ fun Visualizer(look: EqLook, style: EqStyle, playing: Boolean, idle: Color, modi
     }
     Canvas(modifier) {
         if (tick.longValue < 0) return@Canvas // reading the tick redraws every frame
+        // A squeezed layout can hand us 0 px; the grids would then compute endless columns.
+        if (size.width < 8f || size.height < 8f) return@Canvas
         when (style) {
             EqStyle.LED -> if (look.smooth) smoothBars(state, look, idle) else ledBars(state, look, idle, grid)
             EqStyle.LCD -> lcdPixels(state, look, idle, grid)
@@ -181,7 +183,7 @@ private fun DrawScope.smoothBars(s: VizState, look: EqLook, idle: Color) {
 private fun DrawScope.lcdPixels(s: VizState, look: EqLook, idle: Color, holder: GridHolder) {
     val rows = segmentsFor(look.segments, 9.dp.toPx())
     val px = size.height / rows
-    val cols = max(look.bars, (size.width / px).toInt())
+    val cols = max(look.bars, (size.width / px).toInt()).coerceAtMost(160)
     val pw = size.width / cols
     val inset = max(1f, px * 0.12f)
     val g = grid(holder, listOf("lcd", size, rows, cols, look, idle), cols, rows, { c -> c * pw + inset }, pw - inset * 2, px, inset,

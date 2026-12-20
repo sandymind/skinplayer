@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -72,7 +74,7 @@ fun FullscreenScreen(
             VisualizerArea(
                 skin, eqStyle, player?.playing == true, lyricsMode, link,
                 position = { player?.positionNow() ?: 0L },
-                lines = if (landscape) 3 else 5, textSize = if (landscape) 18.sp else 20.sp,
+                lines = if (landscape) 3 else 5, textSize = if (landscape) 22.sp else 20.sp,
                 landscape = landscape, modifier = Modifier.fillMaxSize(),
             )
         }
@@ -86,6 +88,10 @@ fun FullscreenScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SkinKey(skin, { onExit() }, Modifier.size(44.dp), round = true) { GlyphIcon(Glyph.BACK, skin.keyText, 18.dp) }
+                        Spacer(Modifier.width(12.dp))
+                        AlbumArt(player?.mediaId, Modifier.size(48.dp).clip(RoundedCornerShape(6.dp))) {
+                            ArtPlaceholder(Color.White, Modifier.fillMaxSize())
+                        }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(player?.title.orEmpty(), maxLines = 1, style = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold), modifier = Modifier.basicMarquee())

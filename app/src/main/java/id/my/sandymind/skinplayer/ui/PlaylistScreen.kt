@@ -90,9 +90,12 @@ fun PlaylistScreen(
                 }
                 Spacer(Modifier.height(12.dp))
                 LcdBox(skin, Modifier.fillMaxWidth().weight(1f)) {
-                    if (playlists.isEmpty()) Message(lcd, tr(
+                    if (playlists.isEmpty()) Message(lcd, if (actions.importLink != null || actions.needMediaTools != null) tr(
                         "No playlists yet. Make one, import a Spotify / YouTube Music playlist, or paste a list of \"Artist - Title\" lines.",
                         "Belum ada playlist. Buat baru, impor playlist Spotify / YouTube Music, atau tempel daftar \"Artis - Judul\".",
+                    ) else tr(
+                        "No playlists yet. Make one, or paste a list of \"Artist - Title\" lines.",
+                        "Belum ada playlist. Buat baru, atau tempel daftar \"Artis - Judul\".",
                     ))
                     LazyColumn(Modifier.fillMaxSize()) {
                         itemsIndexed(playlists, key = { _, p -> p.id }) { _, p ->

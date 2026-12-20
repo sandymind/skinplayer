@@ -20,11 +20,18 @@ By Sandy Mind, Palu.
   Spotify / YouTube Music playlist link through the MediaTools app. Songs not on the phone yet
   show as text and match by themselves once they appear in `Music/MediaTools`.
 - **Full-screen equalizer**, portrait or landscape: controls hide, a tap shows them and they
-  fade out after a few seconds.
+  fade out after a few seconds. The other screens stay portrait.
+- **Album art** next to the title (and in full screen), read from the song itself.
+- **Tag editor**: long-press a song (or tap the cover) to edit title, artist, album, album
+  artist, year, track, genre and the cover (MP3, M4A, FLAC, Ogg…). "Search the internet" looks
+  the song up in the iTunes catalog and fills the tags and a 600×600 cover. Android asks
+  before a song file is changed.
 - **Lyrics from RomaLyrics** (optional, free): with Sandy Mind's RomaLyrics app installed, its
   synced, romanized lyrics show on the player screen and in full screen, above, over or below
-  the equalizer. Without RomaLyrics the lyrics key only explains where to get it.
-- English / Bahasa Indonesia. No ads, no account, no network use.
+  the equalizer, gliding line to line like RomaLyrics' "Smooth" motion. The text follows the
+  screen width, so it is bigger in landscape. Without RomaLyrics the lyrics key only explains where to get it.
+- English / Bahasa Indonesia. No ads, no account. The app only goes online when you tap
+  "Search the internet" in the tag editor.
 
 ## How the equalizer works
 
@@ -98,8 +105,9 @@ RomaLyrics only answers apps on its allowlist (`LyricsProvider.ALLOWED`), which 
 ## Build flavors
 
 - `full`: everything, for sharing the APK directly.
-- `play`: for Google Play. Same app, but without the "download with MediaTools" buttons:
-  missing playlist songs only show as text. (`BuildConfig.DOWNLOADS`)
+- `play`: for Google Play. Same app (tag search included), but nothing that goes through MediaTools: no link
+  import and no download buttons. Playlists are made by hand or from pasted text, and
+  missing songs only show as text. (`BuildConfig.DOWNLOADS`)
 
 ## Build
 
@@ -120,7 +128,13 @@ unsigned until a signing key is set up.
 - `POST_NOTIFICATIONS`: the playback notification.
 - `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`: keep playing in the background.
 
-No internet permission, no microphone.
+- `INTERNET`: only for "Search the internet" in the tag editor; it sends the title and artist
+  typed there to Apple's iTunes Search API.
+
+No microphone.
+
+Libraries: AndroidX Media3, Jetpack Compose, kotlinx.coroutines, and
+[jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) (LGPL-2.1) for reading and writing tags.
 
 ## Support
 

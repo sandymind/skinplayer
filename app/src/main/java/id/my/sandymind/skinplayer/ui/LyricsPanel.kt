@@ -1,6 +1,24 @@
 package id.my.sandymind.skinplayer.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +72,8 @@ fun lyricsModeLabel(m: LyricsMode) = when (m) {
 
 /**
  * The visualizer, alone or combined with RomaLyrics' lyrics: lyrics above it, over it (the
- * equalizer dimmed behind) or below it. In landscape, above/below become left/right.
+ * equalizer dimmed behind) or below it. The lyrics always take the full width, so in
+ * landscape they get bigger instead of sharing the row with the equalizer.
  */
 @Composable
 fun VisualizerArea(
@@ -61,32 +81,43 @@ fun VisualizerArea(
     position: () -> Long, lines: Int, textSize: TextUnit, landscape: Boolean, modifier: Modifier = Modifier,
 ) {
     val viz = @Composable { m: Modifier -> Visualizer(skin.eq, eqStyle, playing, skin.lcdText, m) }
-    val lyr = @Composable { m: Modifier -> LyricsPanel(skin, link, position, lines, textSize, m) }
     when (mode) {
         LyricsMode.OFF -> viz(modifier)
         LyricsMode.OVER -> Box(modifier) {
             viz(Modifier.fillMaxSize().alpha(0.3f))
-            lyr(Modifier.fillMaxSize())
+            LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxSize(), fill = true)
         }
-        LyricsMode.TOP, LyricsMode.BOTTOM -> if (landscape) Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (mode == LyricsMode.TOP) lyr(Modifier.weight(1f).fillMaxSize())
-            viz(Modifier.weight(1f).fillMaxSize())
-            if (mode == LyricsMode.BOTTOM) lyr(Modifier.weight(1f).fillMaxSize())
-        } else Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (mode == LyricsMode.TOP) lyr(Modifier.fillMaxWidth())
+        LyricsMode.TOP, LyricsMode.BOTTOM -> Column(modifier, verticalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 10.dp)) {
+            if (mode == LyricsMode.TOP) LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxWidth())
             viz(Modifier.fillMaxWidth().weight(1f))
-            if (mode == LyricsMode.BOTTOM) lyr(Modifier.fillMaxWidth())
+            if (mode == LyricsMode.BOTTOM) LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxWidth())
         }
     }
 }
 
-/** [lines] lyric lines around the one being sung; the current line is bright and bold. */
+/** RomaLyrics' "Smooth" motion: an eased 650 ms scroll and a 500 ms line fade. */
+private const val SCROLL_MS = 650
+private const val FADE_MS = 500
+
+/**
+ * About [lines] lyric lines with the one being sung in the middle. Like RomaLyrics, the list
+ * glides to the next line and the current line brightens and grows a little. The font follows
+ * the width (at least [textSize]); [fill] uses all the height given instead of [lines] lines.
+ */
 @Composable
-fun LyricsPanel(skin: Skin, link: RomaLyricsLink, position: () -> Long, lines: Int, textSize: TextUnit, modifier: Modifier = Modifier) {
+fun LyricsPanel(
+    skin: Skin, link: RomaLyricsLink, position: () -> Long, lines: Int, textSize: TextUnit,
+    modifier: Modifier = Modifier, fill: Boolean = false,
+) = BoxWithConstraints(modifier) {
+    val size = (maxWidth.value / 26f).coerceIn(textSize.value, 40f).sp
+    val density = LocalDensity.current
+    val lineDp = with(density) { (size * 1.3f).toDp() }
+    val panelH = if (fill && constraints.hasBoundedHeight) maxHeight else lineDp * lines + 8.dp
     // A soft halo in the LCD colour keeps the words readable over the equalizer.
-    val base = TextStyle(color = skin.lcdText, fontFamily = skin.font, fontSize = textSize, textAlign = TextAlign.Center,
+    val base = TextStyle(color = skin.lcdText, fontFamily = skin.font, fontSize = size, textAlign = TextAlign.Center,
         shadow = Shadow(skin.lcdBg.copy(alpha = 1f), Offset.Zero, 12f))
     val context = LocalContext.current
+
     if (link.status != LyricsStatus.LOADED || link.lines.isEmpty()) {
         val msg = when (link.status) {
             LyricsStatus.NOT_INSTALLED -> tr("Lyrics need the RomaLyrics app.", "Lirik butuh aplikasi RomaLyrics.")
@@ -100,43 +131,81 @@ fun LyricsPanel(skin: Skin, link: RomaLyricsLink, position: () -> Long, lines: I
         }
         val tappable = link.status == LyricsStatus.NO_ACCESS || link.status == LyricsStatus.NOT_INSTALLED || link.status == LyricsStatus.NEEDS_UPDATE
         Box(
-            modifier.then(if (tappable) Modifier.clickable {
+            Modifier.fillMaxWidth().height(panelH).then(if (tappable) Modifier.clickable {
                 if (link.status == LyricsStatus.NO_ACCESS) link.openRomaLyrics(context) else link.openStore(context)
             } else Modifier).padding(8.dp),
             contentAlignment = Alignment.Center,
         ) { Text(msg, style = base.copy(fontSize = 14.sp, color = skin.lcdText.copy(alpha = 0.75f))) }
-        return
+        return@BoxWithConstraints
     }
 
     val pos by rememberUpdatedState(position)
     var now by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { now = pos(); delay(100) } }
     val all = link.lines
-    val idx = if (link.synced) RomaLyricsLink.indexAt(all, now + link.offsetMs) else -1
-    val half = lines / 2
-    val start = if (link.synced) (idx - half).coerceIn(0, (all.size - lines).coerceAtLeast(0)) else 0
+    val synced = link.synced
+    val idx = if (synced) RomaLyricsLink.indexAt(all, now + link.offsetMs) else -1
 
-    Column(modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        for (i in start until (start + lines).coerceAtMost(all.size)) {
-            val line = all[i]
-            val current = i == idx
+    val state = rememberLazyListState()
+    var placed by remember(all) { mutableStateOf(false) }
+    LaunchedEffect(idx, all, panelH) {
+        if (!synced) return@LaunchedEffect
+        centerOn(state, idx.coerceAtLeast(0), smooth = placed)
+        placed = true
+    }
+    val pad = if (synced) panelH / 2 else 0.dp
+    LazyColumn(
+        state = state, userScrollEnabled = !synced,
+        contentPadding = PaddingValues(top = pad, bottom = pad),
+        modifier = Modifier.fillMaxWidth().height(panelH).fadeEdges(if (synced) 0.18f else 0f),
+    ) {
+        itemsIndexed(all) { i, line ->
+            val active = i == idx
+            val alpha by animateFloatAsState(if (!synced || active) 1f else 0.45f, tween(FADE_MS, easing = FastOutSlowInEasing), label = "alpha")
+            val scale by animateFloatAsState(if (active) 1.06f else 1f, tween(FADE_MS, easing = FastOutSlowInEasing), label = "scale")
             val text = line.romanized.ifBlank { line.original }.ifBlank { "♪" }
-            Text(
-                text, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                style = base.copy(
-                    fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
-                    color = if (current || !link.synced) skin.lcdText else skin.lcdText.copy(alpha = 0.45f),
-                    fontSize = if (current) textSize * 1.15f else textSize,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            // Songs in another script: the original under the romanized current line.
-            if (current && line.original.isNotBlank() && line.original != line.romanized) Text(
-                line.original, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = base.copy(fontSize = textSize * 0.8f, color = skin.lcdText.copy(alpha = 0.7f)),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(3.dp))
+            Column(
+                Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }.padding(vertical = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
+                    style = base.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.Normal))
+                // Songs in another script: the original under the romanized line.
+                if (line.original.isNotBlank() && line.original != text) Text(
+                    line.original, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
+                    style = base.copy(fontSize = size * 0.72f, color = skin.lcdText.copy(alpha = 0.75f)),
+                )
+            }
         }
     }
 }
+
+/** Brings item [index] to the middle of the list: an eased glide when it is near, else a jump. */
+private suspend fun centerOn(state: LazyListState, index: Int, smooth: Boolean) {
+    fun delta(): Float? {
+        val info = state.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return null
+        val viewport = info.viewportEndOffset - info.viewportStartOffset
+        return (item.offset - info.viewportStartOffset + item.size / 2f) - viewport / 2f
+    }
+    val d = delta()
+    if (d != null && smooth) {
+        state.animateScrollBy(d, tween(SCROLL_MS, easing = FastOutSlowInEasing))
+    } else {
+        if (d == null) state.scrollToItem(index)
+        delta()?.let { state.scrollBy(it) }
+    }
+}
+
+/** Fades the top and bottom [part] of the content out, so cut-off lines melt away. */
+private fun Modifier.fadeEdges(part: Float): Modifier = if (part <= 0f) this else this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.Transparent, part to Color.Black, 1f - part to Color.Black, 1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
