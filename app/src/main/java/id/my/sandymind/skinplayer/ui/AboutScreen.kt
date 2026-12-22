@@ -32,9 +32,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.my.sandymind.skinplayer.BuildConfig
 import id.my.sandymind.skinplayer.R
 import id.my.sandymind.skinplayer.skin.Skin
 
+private const val PRIVACY = "https://github.com/sandymind/skinplayer/blob/master/PRIVACY.md"
 private const val SAWERIA = "https://saweria.co/sandymind"
 private const val WEBSITE = "https://sandymind.my.id"
 
@@ -66,8 +68,8 @@ fun AboutScreen(skin: Skin, version: String, indonesian: Boolean, onLanguage: (B
                 Spacer(Modifier.height(10.dp))
                 Text(
                     tr(
-                        "An offline music player with swappable skins and a live equalizer. No ads, no account, nothing leaves your phone.",
-                        "Pemutar musik offline dengan skin yang bisa diganti dan equalizer yang bergerak mengikuti lagu. Tanpa iklan, tanpa akun, tidak ada data yang dikirim.",
+                        "An offline music player with swappable skins and a live equalizer. No ads, no account, no tracking by Sandy Mind.",
+                        "Pemutar musik offline dengan skin yang bisa diganti dan equalizer yang bergerak mengikuti lagu. Tanpa iklan, tanpa akun, tanpa pelacakan oleh Sandy Mind.",
                     ),
                     style = text.copy(fontSize = 14.sp),
                 )
@@ -83,16 +85,20 @@ fun AboutScreen(skin: Skin, version: String, indonesian: Boolean, onLanguage: (B
                     }
                 }
                 Spacer(Modifier.height(20.dp))
+                if (BuildConfig.DONATIONS) {
                 Text(tr("Like this app? Support Sandy Mind:", "Suka aplikasi ini? Dukung Sandy Mind:"), style = text.copy(fontSize = 14.sp))
                 Spacer(Modifier.height(10.dp))
                 SkinKey(skin, { open(SAWERIA) }, Modifier.fillMaxWidth().height(44.dp)) { Text("Saweria · saweria.co/sandymind", style = key) }
                 Spacer(Modifier.height(12.dp))
                 Image(painterResource(R.drawable.sandymind_qris), "QRIS", Modifier.fillMaxWidth(0.75f).clip(RoundedCornerShape(12.dp)))
                 Spacer(Modifier.height(12.dp))
+                }
                 SkinKey(skin, { open(WEBSITE) }, Modifier.fillMaxWidth().height(44.dp)) { Text("sandymind.my.id", style = key) }
+                Spacer(Modifier.height(10.dp))
+                SkinKey(skin, { open(PRIVACY) }, Modifier.fillMaxWidth().height(44.dp)) { Text(tr("Privacy policy", "Kebijakan privasi"), style = key) }
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    tr("Built with AndroidX Media3 (Apache 2.0). Skins are original designs.", "Dibuat dengan AndroidX Media3 (Apache 2.0). Semua skin adalah desain orisinal."),
+                    tr("Built with AndroidX (Media3, Compose) and kotlinx.coroutines, Apache 2.0; jaudiotagger, LGPL-2.1; Google Cast and code scanner by Google. Skins are original designs.", "Dibuat dengan AndroidX (Media3, Compose) dan kotlinx.coroutines, Apache 2.0; jaudiotagger, LGPL-2.1; Google Cast dan pemindai kode dari Google. Semua skin adalah desain orisinal."),
                     style = text.copy(fontSize = 12.sp, color = skin.text.copy(alpha = 0.7f)),
                 )
             }

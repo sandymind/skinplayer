@@ -1,11 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Release signing: keystore.properties (not in git) has storeFile, storePassword, keyAlias, keyPassword.
+val signing = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
 android {
-    // Working name: rename namespace/applicationId before the first public release.
     namespace = "id.my.sandymind.skinplayer"
     compileSdk = 36
 
@@ -14,19 +20,28 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
     }
 
     // full: everything, shared as an APK. play: for Google Play, without the "download with
-    // MediaTools" buttons (Play doesn't allow helping to download from YouTube).
+    // MediaTools" buttons (Play doesn't allow helping to download from YouTube) and without the
+    // donation links (Play has its own rules for payments).
     flavorDimensions += "store"
     productFlavors {
-        create("full") { dimension = "store"; buildConfigField("boolean", "DOWNLOADS", "true") }
-        create("play") { dimension = "store"; buildConfigField("boolean", "DOWNLOADS", "false") }
+        create("full") { dimension = "store"; buildConfigField("boolean", "DOWNLOADS", "true"); buildConfigField("boolean", "DONATIONS", "true") }
+        create("play") { dimension = "store"; buildConfigField("boolean", "DOWNLOADS", "false"); buildConfigField("boolean", "DONATIONS", "false") }
+    }
+
+    if (!signing.isEmpty) signingConfigs.create("release") {
+        storeFile = file(signing.getProperty("storeFile"))
+        storePassword = signing.getProperty("storePassword")
+        keyAlias = signing.getProperty("keyAlias")
+        keyPassword = signing.getProperty("keyPassword")
     }
 
     buildTypes {
         release {
+            if (!signing.isEmpty) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

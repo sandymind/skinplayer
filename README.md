@@ -1,4 +1,4 @@
-# SkinPlayer (working name)
+# SkinPlayer
 
 An offline MP3 player for Android in the spirit of 2000s phones: a device-style body,
 an LCD screen, big transport keys, swappable skins and a live equalizer.
@@ -8,13 +8,13 @@ By Sandy Mind, Palu.
   **MediaTools** tab for `Music/MediaTools`, where the MediaTools app saves downloads.
 - Keeps playing in the background, with notification, lock-screen and headset controls
   (Media3 `MediaSessionService`).
-- Equalizer in three styles: **LED bar + falling peaks** (default), **LCD pixel** and
-  **oscilloscope**. Tap the screen or the EQ key to switch.
+- Equalizer in four styles: **LED bar + falling peaks** (default), **LCD pixel**, **oscilloscope**
+  and **energy**. Tap the screen or the EQ key to switch.
 - **Home / Play / Library** at the bottom, like a music app. Home: the 5 newest songs and a dice
   that shuffles the whole library, most played, playlists (4-cover thumbnails), a row per genre
   and forgotten songs (rarely played or often skipped; a song counts as played after 30 s).
   Play: the player with shuffle, previous, play, next, repeat, and favorite, lyrics, full-screen
-  and cast (coming later) icons. Library: songs with covers; tabs for the library folder,
+  and cast icons. Library: songs with covers; tabs for the library folder,
   playlists, favorites, podcasts, songs, artists, albums and other folders. Settings (top right):
   skin, library folder (Music/MediaTools by default), classic look, about.
 - Swipe left / right between Home, Play and Library. On Play, swipe up for the playlist being
@@ -61,8 +61,7 @@ By Sandy Mind, Palu.
   synced, romanized lyrics show on the player screen and in full screen, above, over or below
   the equalizer, or half and half (lyrics in the top or the bottom half), gliding line to line like RomaLyrics' "Smooth" motion. The text follows the
   screen width, so it is bigger in landscape. Without RomaLyrics the lyrics key only explains where to get it.
-- English / Bahasa Indonesia. No ads, no account. The app only goes online when you tap
-  "Search the internet" in the tag editor.
+- English / Bahasa Indonesia. No ads, no account. See [PRIVACY.md](PRIVACY.md) for when the app uses the network.
 
 ## How the equalizer works
 
@@ -124,7 +123,7 @@ Skins must be original artwork: don't use other companies' names, logos or image
 
 ## Working with the other Sandy Mind apps
 
-SkinPlayer itself never goes online; the two partner apps do that part.
+Reading playlist links, downloading songs and fetching lyrics is left to the partner apps.
 
 | App | How SkinPlayer talks to it | What for |
 |---|---|---|
@@ -140,7 +139,7 @@ RomaLyrics only answers apps on its allowlist (`LyricsProvider.ALLOWED`), which 
 - `full`: everything, for sharing the APK directly.
 - `play`: for Google Play. Same app (tag search included), but nothing that goes through MediaTools: no link
   import and no download buttons. Playlists are made by hand or from pasted text, and
-  missing songs only show as text. (`BuildConfig.DOWNLOADS`)
+  missing songs only show as text (`BuildConfig.DOWNLOADS`). No donation links either (`BuildConfig.DONATIONS`).
 
 ## Build
 
@@ -152,8 +151,8 @@ adb install -r app/build/outputs/apk/full/debug/app-full-debug.apk
 ./gradlew testFullDebugUnitTest  # FFT and playlist matching tests
 ```
 
-`./gradlew assembleFullRelease` / `assemblePlayRelease` give a ~4 MB R8-shrunk APK; they are
-unsigned until a signing key is set up.
+`./gradlew assembleFullRelease` gives the R8-shrunk APK to share (~7 MB), `./gradlew bundlePlayRelease` the
+bundle for Google Play. They are signed when `keystore.properties` (not in git) points to a key.
 
 ## Permissions
 
@@ -161,8 +160,9 @@ unsigned until a signing key is set up.
 - `POST_NOTIFICATIONS`: the playback notification.
 - `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`: keep playing in the background.
 
-- `INTERNET`: only for "Search the internet" in the tag editor; it sends the title and artist
-  typed there to Apple's iTunes Search API.
+- `FOREGROUND_SERVICE_DATA_SYNC`: finish a PC sync you approved with the app closed.
+- `INTERNET`: "Search the internet" in the tag editor (sends the title and artist typed there to
+  Apple's iTunes Search API), casting, and PC sync on the local network.
 
 No microphone.
 
