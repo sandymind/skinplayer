@@ -82,6 +82,7 @@ import id.my.sandymind.skinplayer.playlist.PlaylistMatcher
 import id.my.sandymind.skinplayer.ui.ArtLyrics
 import id.my.sandymind.skinplayer.ui.SongSort
 import id.my.sandymind.skinplayer.ui.LocalFullScreen
+import id.my.sandymind.skinplayer.ui.LocalSharedBackground
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.pager.rememberPagerState
@@ -404,7 +405,11 @@ class MainActivity : ComponentActivity() {
                                     HorizontalPager(
                                         pager, Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars),
                                         beyondViewportPageCount = 1, key = { it },
-                                    ) { if (it == 2 && libraryPage == Screen.PLAYLISTS) playlistPage() else tabPage(tabScreens[it]) }
+                                    ) {
+                                        CompositionLocalProvider(LocalSharedBackground provides true) {
+                                            if (it == 2 && libraryPage == Screen.PLAYLISTS) playlistPage() else tabPage(tabScreens[it])
+                                        }
+                                    }
                                     Box(Modifier.navigationBarsPadding().padding(horizontal = 16.dp)) { navBar() }
                                 }
                             }

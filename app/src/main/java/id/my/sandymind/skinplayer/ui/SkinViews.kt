@@ -59,6 +59,7 @@ import kotlin.math.sin
 /** The screen behind the device body: a gradient, soft colour blobs (drifting if animated), or an image. */
 @Composable
 fun SkinBackground(skin: Skin, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    if (LocalSharedBackground.current) return Box(modifier.fillMaxSize(), content = content)
     // The animated value is read only while drawing, so the drift redraws the background
     // without recomposing the screen on every frame.
     val t: State<Float>? = if (skin.animatedBackground) {
@@ -123,12 +124,18 @@ fun Modifier.skinBody(skin: Skin, shape: Shape = RoundedCornerShape(36.dp), edge
 /** true in the Home / Play / Library look: screens fill the display edge to edge, like a music app. */
 val LocalFullScreen = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/**
+ * true for Home, Play and Library: the background and body are drawn once behind them and their bar.
+ * Drawn per page they ended at the page's height, which left a visible seam above the bar.
+ */
+val LocalSharedBackground = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** A screen's body: edge to edge with square corners in the new look, a rounded device on the background in the classic one. */
 @Composable
 fun Modifier.screenFrame(skin: Skin, ime: Boolean = false): Modifier {
     val keyboard = if (ime) Modifier.imePadding() else Modifier
     return if (LocalFullScreen.current)
-        fillMaxSize().skinBody(skin, androidx.compose.ui.graphics.RectangleShape, edge = false).systemBarsPadding().then(keyboard)
+        fillMaxSize().then(if (LocalSharedBackground.current) Modifier else Modifier.skinBody(skin, androidx.compose.ui.graphics.RectangleShape, edge = false)).systemBarsPadding().then(keyboard)
             .padding(start = 16.dp, end = 16.dp, top = 8.dp)
     else fillMaxSize().systemBarsPadding().then(keyboard).padding(horizontal = 14.dp, vertical = 10.dp).skinBody(skin).padding(16.dp)
 }
