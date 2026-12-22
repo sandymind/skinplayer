@@ -1,6 +1,7 @@
 package id.my.sandymind.skinplayer.ui
 
 import android.graphics.BitmapFactory
+import android.content.Context
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
@@ -26,6 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import id.my.sandymind.skinplayer.tags.CoverSearch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Covers already loaded, keyed by song and edit generation. */
@@ -39,6 +43,10 @@ object ArtCache {
     /** Bumped after tags are saved, so every cover is read again. */
     var generation by mutableIntStateOf(0); private set
     fun invalidate() { cache.evictAll(); synchronized(missing) { missing.clear() }; generation++ }
+
+    // One request at a time per song: rows, cards and the player often want the same cover at once.
+    private val locks = Array(16) { Mutex() }
+    fun lock(uri: String): Mutex = locks[(uri.hashCode() and Int.MAX_VALUE) % locks.size]
 
     fun peek(key: String): ImageBitmap? = cache.get(key)
     fun isMissing(key: String) = synchronized(missing) { key in missing }
@@ -59,14 +67,28 @@ fun AlbumArt(uri: String?, modifier: Modifier = Modifier, px: Int = 512, fallbac
         value = ArtCache.peek(key)
         if (uri == null || value != null || ArtCache.isMissing(key)) return@produceState
         value = withContext(Dispatchers.IO) {
-            runCatching { context.contentResolver.loadThumbnail(Uri.parse(uri), Size(px, px), null).asImageBitmap() }.getOrNull()
-        }.also { ArtCache.put(key, it) }
+            ArtCache.lock(uri).withLock {
+                ArtCache.peek(key) ?: load(context, uri, px).also { ArtCache.put(key, it) }
+            }
+        }
     }
     Box(modifier) {
         val b = bmp
         if (b != null) Image(b, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
         else fallback()
     }
+}
+
+/**
+ * Android 10 can fail to hand out a cover while it is still making the small picture for another
+ * request, so a cover only counts as missing after a few tries.
+ */
+private suspend fun load(context: Context, uri: String, px: Int): ImageBitmap? {
+    repeat(3) { n ->
+        if (n > 0) delay(200L * n)
+        runCatching { context.contentResolver.loadThumbnail(Uri.parse(uri), Size(px, px), null).asImageBitmap() }.onSuccess { return it }
+    }
+    return null
 }
 
 /** A cover-sized placeholder: a small disc drawn in the LCD colour. */

@@ -47,5 +47,7 @@ A personal developer account created after 13 November 2023 must first run a clo
 
 ## Graphics
 - `icon-512.png`, `feature-graphic-1024x500.png`: ready.
-- Phone screenshots: at least 2, better 4 or more at 1080 px wide or more. **Still to make.** Use demo songs with
-  original covers, not real album art.
+- `screenshots/en`, `screenshots/id`: six phone screenshots per language, 1080 × 1920, with demo songs and covers made
+  for this purpose (no real artists or albums).
+- `videos/media-playback.mp4`, `videos/data-sync.mp4` (kept out of git): recordings of the Google Play version for the
+  foreground service questions. No sound. Upload them to YouTube as *unlisted* and paste the links in the console.
