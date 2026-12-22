@@ -12,12 +12,18 @@ import id.my.sandymind.skinplayer.library.Track
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 
 /** Pairing, choices and the list of songs copied by sync. Kept out of backups: a restored list would describe another phone. */
 class SyncStore(private val context: Context) {
     private val dir = File(context.noBackupFilesDir, "sync").apply { mkdirs() }
     private val pcFile = File(dir, "pc.json")
-    private val sentFile = File(dir, "sent.json")
+
+    /** One list per PC folder. The first version kept a single one, taken over by the first folder seen. */
+    private fun sentFile(folder: String) = File(dir, "sent-$folder.json").also { f ->
+        val old = File(dir, "sent.json")
+        if (folder.isNotEmpty() && old.exists() && !f.exists()) old.renameTo(f)
+    }
     private val p = context.getSharedPreferences("sync", Context.MODE_PRIVATE)
 
     fun pc(): Pc? = runCatching {
@@ -36,6 +42,9 @@ class SyncStore(private val context: Context) {
     var exact: Boolean
         get() = p.getBoolean("exact", false)
         set(v) = p.edit { putBoolean("exact", v) }
+    var send: Boolean
+        get() = p.getBoolean("send", true)
+        set(v) = p.edit { putBoolean("send", v) }
     var lastPress: Long
         get() = p.getLong("press", 0)
         set(v) = p.edit { putLong("press", v) }
@@ -46,17 +55,17 @@ class SyncStore(private val context: Context) {
         get() = p.getLong("last", 0)
         set(v) = p.edit { putLong("last", v) }
 
-    fun sent(): MutableMap<String, Sent> {
+    fun sent(folder: String): MutableMap<String, Sent> {
         val out = HashMap<String, Sent>()
         runCatching {
-            val o = JSONObject(sentFile.readText())
-            for (k in o.keys()) o.getJSONObject(k).let { out[k] = Sent(it.getLong("s"), it.getLong("m"), it.getString("l")) }
+            val o = JSONObject(sentFile(folder).readText())
+            for (k in o.keys()) o.getJSONObject(k).let { out[k] = Sent(it.getLong("s"), it.getLong("m"), it.getString("l"), it.optBoolean("p")) }
         }
         return out
     }
 
-    fun saveSent(m: Map<String, Sent>) = write(sentFile, JSONObject().apply {
-        m.forEach { (k, s) -> put(k, JSONObject().put("s", s.size).put("m", s.mtime).put("l", s.local)) }
+    fun saveSent(folder: String, m: Map<String, Sent>) = write(sentFile(folder), JSONObject().apply {
+        m.forEach { (k, s) -> put(k, JSONObject().put("s", s.size).put("m", s.mtime).put("l", s.local).put("p", s.mine)) }
     })
 
     private fun write(f: File, o: JSONObject) {
@@ -67,15 +76,25 @@ class SyncStore(private val context: Context) {
 
     // ── Songs on the phone ──
 
-    /** Songs under Music/MediaTools: lower-case path below that folder → id. */
-    fun present(): Map<String, Long> {
-        val out = HashMap<String, Long>()
+    /** Songs under Music/MediaTools: keyed by lower-case path below that folder. */
+    fun present(): Map<String, LocalFile> {
+        val out = HashMap<String, LocalFile>()
         context.contentResolver.query(
-            AUDIO, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME),
+            AUDIO, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE),
             "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("$ROOT%"), null,
-        )?.use { c -> while (c.moveToNext()) out[(c.getString(1).drop(ROOT.length) + c.getString(2)).lowercase()] = c.getLong(0) }
+        )?.use { c -> while (c.moveToNext()) {
+            val path = c.getString(1).drop(ROOT.length) + c.getString(2)
+            out[path.lowercase()] = LocalFile(path, c.getLong(3), c.getLong(0))
+        } }
         return out
     }
+
+    /** Opens a song for sending, with its real size (the library's figure can be out of date). */
+    fun <T> read(f: LocalFile, use: (InputStream, Long) -> T): T =
+        (context.contentResolver.openAssetFileDescriptor(uri(f.id), "r") ?: throw IOException("Could not read the song")).use { fd ->
+            if (fd.length <= 0) throw IOException("Could not read the song")
+            fd.createInputStream().use { use(it, fd.length) }
+        }
 
     fun freeBytes(): Long = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
 

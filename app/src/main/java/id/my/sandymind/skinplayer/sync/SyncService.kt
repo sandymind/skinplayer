@@ -67,7 +67,8 @@ class SyncService : Service() {
             val id = Prefs(c).indonesian
             val text = when (s) {
                 is SyncState.Done -> when {
-                    s.failed > 0 -> if (id) "${s.copied} lagu disalin, ${s.failed} gagal" else "${s.copied} songs copied, ${s.failed} failed"
+                    s.failed > 0 -> if (id) "${s.copied + s.sent} lagu disalin, ${s.failed} gagal" else "${s.copied + s.sent} songs copied, ${s.failed} failed"
+                    s.sent > 0 -> if (id) "${s.copied} lagu dari PC, ${s.sent} ke PC" else "${s.copied} songs from the PC, ${s.sent} to the PC"
                     s.copied + s.removed > 0 -> if (id) "${s.copied} lagu disalin dari PC" else "${s.copied} songs copied from the PC"
                     else -> return
                 }
@@ -82,10 +83,11 @@ class SyncService : Service() {
             val n = plan.copy.size
             val parts = listOfNotNull(
                 if (n > 0) (if (id) "$n lagu, " else "$n songs, ") + formatSize(plan.bytes) else null,
+                if (plan.send.isNotEmpty()) (if (id) "kirim ${plan.send.size} lagu ke PC" else "send ${plan.send.size} songs to the PC") else null,
                 if (plan.remove.isNotEmpty()) (if (id) "hapus ${plan.remove.size} lagu dari HP" else "delete ${plan.remove.size} songs from the phone") else null,
             )
             manager(c).notify(ASK_ID, base(c, "ask")
-                .setContentTitle(if (id) "Sync dari ${SyncManager.pc?.name}?" else "Sync from ${SyncManager.pc?.name}?")
+                .setContentTitle(if (id) "Sync dengan ${SyncManager.pc?.name}?" else "Sync with ${SyncManager.pc?.name}?")
                 .setContentText(parts.joinToString(" · ")).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH)
                 .addAction(0, if (id) "Setuju" else "Allow", PendingIntent.getForegroundService(c, 1, action(c, ACCEPT), FLAGS))
                 .addAction(0, if (id) "Nanti" else "Not now", PendingIntent.getService(c, 2, action(c, DECLINE), FLAGS))
@@ -98,7 +100,10 @@ class SyncService : Service() {
             val id = Prefs(c).indonesian
             val s = SyncManager.state as? SyncState.Running
             return base(c, "sync").setOngoing(true).setOnlyAlertOnce(true)
-                .setContentTitle(if (id) "Menyalin lagu dari PC" else "Copying songs from the PC")
+                .setContentTitle(when {
+                    s?.sending == true -> if (id) "Mengirim lagu ke PC" else "Sending songs to the PC"
+                    else -> if (id) "Menyalin lagu dari PC" else "Copying songs from the PC"
+                })
                 .setContentText(s?.let { "${it.done + 1}/${it.total} · ${it.name}" })
                 .setProgress(100, ((s?.fraction ?: 0f) * 100).toInt(), s == null)
                 .addAction(0, if (id) "Batal" else "Cancel", PendingIntent.getService(c, 3, action(c, CANCEL), FLAGS))

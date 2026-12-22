@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -76,8 +77,8 @@ fun SyncScreen(skin: Skin, onBack: () -> Unit) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (pc == null) {
                     DialogText(skin, tr(
-                        "Copies the songs in a PC folder to this phone.\n\n1. Open MediaTools on the PC, tab Phone Sync.\n2. Choose the music folder.\n3. Scan the QR code it shows.\n\nPhone and PC must be on the same Wi-Fi.",
-                        "Menyalin lagu dari sebuah folder di PC ke HP ini.\n\n1. Buka MediaTools di PC, tab Sync HP.\n2. Pilih folder musiknya.\n3. Pindai kode QR yang tampil.\n\nHP dan PC harus di Wi-Fi yang sama."))
+                        "Copies new songs between a PC folder and this phone.\n\n1. Open MediaTools on the PC, tab Phone Sync.\n2. Choose the music folder.\n3. Scan the QR code it shows.\n\nPhone and PC must be on the same Wi-Fi.",
+                        "Menyalin lagu baru antara sebuah folder di PC dan HP ini.\n\n1. Buka MediaTools di PC, tab Sync HP.\n2. Pilih folder musiknya.\n3. Pindai kode QR yang tampil.\n\nHP dan PC harus di Wi-Fi yang sama."))
                     SettingLine(skin, Icons.Rounded.QrCodeScanner, tr("Scan QR", "Pindai QR"), tr("Shown by MediaTools", "Tampil di MediaTools"), onClick = ::scan)
                     SettingLine(skin, Icons.Rounded.Keyboard, tr("Type the code", "Ketik kode"), tr("16 letters and digits", "16 huruf dan angka")) { typing = true }
                 } else {
@@ -90,6 +91,9 @@ fun SyncScreen(skin: Skin, onBack: () -> Unit) {
                     SettingLine(skin, Icons.Rounded.CheckCircle, tr("Always allow", "Selalu setuju"),
                         if (SyncManager.always) tr("On: new songs are copied without asking", "Aktif: lagu baru disalin tanpa bertanya")
                         else tr("Off: asks before every copy", "Mati: bertanya setiap kali"), lit = SyncManager.always) { SyncManager.chooseAlways(!SyncManager.always) }
+                    SettingLine(skin, Icons.Rounded.Upload, tr("Send to PC", "Kirim ke PC"),
+                        if (SyncManager.send) tr("On: songs only this phone has go to the PC folder", "Aktif: lagu yang hanya ada di HP ini dikirim ke folder PC")
+                        else tr("Off: songs only come from the PC", "Mati: lagu hanya datang dari PC"), lit = SyncManager.send) { SyncManager.chooseSend(!SyncManager.send) }
                     SettingLine(skin, Icons.Rounded.ContentCopy, tr("Exact copy", "Samakan persis"),
                         if (SyncManager.exact) tr("On: synced songs deleted on the PC are deleted here too, after asking", "Aktif: lagu hasil sync yang dihapus di PC ikut dihapus di sini, setelah bertanya")
                         else tr("Off: songs deleted on the PC stay here", "Mati: lagu yang dihapus di PC tetap ada di sini"), lit = SyncManager.exact) {
@@ -97,8 +101,8 @@ fun SyncScreen(skin: Skin, onBack: () -> Unit) {
                     }
                     SettingLine(skin, Icons.Rounded.LinkOff, tr("Unpair", "Putuskan"), tr("Songs stay on the phone", "Lagu tetap ada di HP")) { unpairing = true }
                     DialogText(skin, tr(
-                        "Songs go to Music/MediaTools. The Sync button on the PC works while SkinPlayer is open or playing; otherwise it starts the next time you open the app.",
-                        "Lagu masuk ke Music/MediaTools. Tombol Sync di PC langsung bekerja saat SkinPlayer terbuka atau memutar lagu; selain itu, mulai saat aplikasi dibuka lagi."), 0.65f)
+                        "Only Music/MediaTools is synced. Nothing on the PC is ever replaced or deleted. The Sync button on the PC works while SkinPlayer is open or playing; otherwise it starts the next time you open the app.",
+                        "Yang disamakan hanya Music/MediaTools. Tidak ada lagu di PC yang ditimpa atau dihapus. Tombol Sync di PC langsung bekerja saat SkinPlayer terbuka atau memutar lagu; selain itu, mulai saat aplikasi dibuka lagi."), 0.65f)
                 }
             }
             BottomBar(skin, onBack)
@@ -138,7 +142,7 @@ private fun SyncStatus(skin: Skin, state: SyncState) {
         SyncState.Idle, is SyncState.Ask -> {}
         SyncState.Checking -> DialogText(skin, tr("Comparing with the PC…", "Membandingkan dengan PC…"))
         is SyncState.Running -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${(state.done + 1).coerceAtMost(state.total)}/${state.total} · ${state.name}", maxLines = 1,
+            Text("${(state.done + 1).coerceAtMost(state.total)}/${state.total} ${if (state.sending) "↑" else "↓"} ${state.name}", maxLines = 1,
                 style = TextStyle(color = skin.text, fontSize = 14.sp, fontWeight = FontWeight.Medium))
             Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(skin.text.copy(alpha = 0.2f))) {
                 Box(Modifier.fillMaxWidth(state.fraction.coerceIn(0f, 1f)).fillMaxHeight().background(skin.text))
@@ -146,9 +150,10 @@ private fun SyncStatus(skin: Skin, state: SyncState) {
             DialogKey(skin, tr("Cancel", "Batal"), { SyncManager.cancel() })
         }
         is SyncState.Done -> DialogText(skin, when {
-            state.failed > 0 -> tr("${state.copied} songs copied, ${state.failed} failed. Sync again to retry.", "${state.copied} lagu disalin, ${state.failed} gagal. Sync lagi untuk mengulang.")
-            state.copied + state.removed == 0 -> tr("✓ Already the same as the PC.", "✓ Sudah sama dengan PC.")
+            state.failed > 0 -> tr("${state.copied + state.sent} songs copied, ${state.failed} failed. Sync again to retry.", "${state.copied + state.sent} lagu disalin, ${state.failed} gagal. Sync lagi untuk mengulang.")
+            state.copied + state.removed + state.sent == 0 -> tr("✓ Already the same as the PC.", "✓ Sudah sama dengan PC.")
             else -> tr("✓ ${state.copied} songs copied", "✓ ${state.copied} lagu disalin") +
+                (if (state.sent > 0) tr(", ${state.sent} sent to the PC", ", ${state.sent} dikirim ke PC") else "") +
                 if (state.removed > 0) tr(", ${state.removed} deleted", ", ${state.removed} dihapus") else ""
         })
         is SyncState.Problem -> DialogText(skin, when (state.what) {
@@ -158,6 +163,7 @@ private fun SyncStatus(skin: Skin, state: SyncState) {
             SyncProblem.NO_FOLDER -> tr("The music folder is missing on the PC.", "Folder musik di PC tidak ditemukan.")
             SyncProblem.NO_PERMISSION -> tr("SkinPlayer needs access to music on this phone.", "SkinPlayer perlu izin akses musik di HP ini.")
             SyncProblem.NO_SPACE -> tr("Not enough free space on the phone.", "Ruang kosong di HP tidak cukup.")
+            SyncProblem.PC_FULL -> tr("Not enough free space on the PC.", "Ruang kosong di PC tidak cukup.")
             SyncProblem.FAILED -> tr("Sync failed. Try again.", "Sync gagal. Coba lagi.")
         })
     }
@@ -167,10 +173,11 @@ private fun SyncStatus(skin: Skin, state: SyncState) {
 @Composable
 fun SyncAskDialog(skin: Skin, plan: SyncPlan) {
     val name = SyncManager.pc?.name.orEmpty()
-    SkinDialog(skin, tr("Sync from $name?", "Sync dari $name?"), { SyncManager.decline() }) {
-        if (plan.add.isNotEmpty()) DialogText(skin, tr("${plan.add.size} new songs", "${plan.add.size} lagu baru"))
-        if (plan.update.isNotEmpty()) DialogText(skin, tr("${plan.update.size} changed songs, replaced", "${plan.update.size} lagu berubah, diganti"))
-        if (plan.copy.isNotEmpty()) DialogText(skin, formatSize(plan.bytes), 0.65f)
+    SkinDialog(skin, tr("Sync with $name?", "Sync dengan $name?"), { SyncManager.decline() }) {
+        if (plan.add.isNotEmpty()) DialogText(skin, tr("↓ ${plan.add.size} new songs to this phone", "↓ ${plan.add.size} lagu baru ke HP ini"))
+        if (plan.update.isNotEmpty()) DialogText(skin, tr("↓ ${plan.update.size} changed songs, replaced here", "↓ ${plan.update.size} lagu berubah, diganti di HP"))
+        if (plan.send.isNotEmpty()) DialogText(skin, tr("↑ ${plan.send.size} songs to the PC", "↑ ${plan.send.size} lagu ke PC"))
+        if (plan.copy.isNotEmpty() || plan.send.isNotEmpty()) DialogText(skin, formatSize(plan.bytes + plan.send.sumOf { it.size }), 0.65f)
         if (plan.remove.isNotEmpty()) DialogText(skin, tr("${plan.remove.size} songs will be DELETED from this phone: ", "${plan.remove.size} lagu akan DIHAPUS dari HP ini: ") +
             plan.remove.take(5).joinToString(", ") { it.substringAfterLast("/").substringBeforeLast(".") } + if (plan.remove.size > 5) "…" else "")
         DialogKeys(skin, tr("Not now", "Nanti"), tr("Allow", "Setuju"), { SyncManager.decline() }) { SyncManager.accept() }

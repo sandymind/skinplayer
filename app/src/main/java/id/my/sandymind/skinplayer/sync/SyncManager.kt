@@ -23,16 +23,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-enum class SyncProblem { UNREACHABLE, WRONG_CODE, NO_FOLDER, NO_PERMISSION, NO_SPACE, FAILED }
+enum class SyncProblem { UNREACHABLE, WRONG_CODE, NO_FOLDER, NO_PERMISSION, NO_SPACE, PC_FULL, FAILED }
 
 sealed interface SyncState {
     data object Idle : SyncState
     data object Checking : SyncState
     /** Waiting for the user's yes. */
-    data class Ask(val plan: SyncPlan) : SyncState
-    data class Running(val done: Int, val total: Int, val name: String, val fraction: Float) : SyncState
+    data class Ask(val plan: SyncPlan, val folder: String) : SyncState
+    data class Running(val done: Int, val total: Int, val name: String, val fraction: Float, val sending: Boolean = false) : SyncState
     /** Everything zero: already the same. */
-    data class Done(val copied: Int, val failed: Int, val removed: Int) : SyncState
+    data class Done(val copied: Int, val failed: Int, val removed: Int, val sent: Int = 0) : SyncState
     data class Problem(val what: SyncProblem) : SyncState
 }
 
@@ -60,6 +60,8 @@ object SyncManager {
     var state by mutableStateOf<SyncState>(SyncState.Idle); private set
     var always by mutableStateOf(false); private set
     var exact by mutableStateOf(false); private set
+    /** Songs only the phone has go to the PC too. */
+    var send by mutableStateOf(true); private set
     /** Goes up when sync changed the songs on the phone. */
     var libraryVersion by mutableIntStateOf(0); private set
     val appOpen get() = "ui" in active
@@ -68,11 +70,12 @@ object SyncManager {
         if (::context.isInitialized) return
         context = c.applicationContext
         store = SyncStore(context)
-        pc = store.pc(); always = store.always; exact = store.exact
+        pc = store.pc(); always = store.always; exact = store.exact; send = store.send
     }
 
     fun chooseAlways(on: Boolean) { always = on; store.always = on }
     fun chooseExact(on: Boolean) { exact = on; store.exact = on }
+    fun chooseSend(on: Boolean) { send = on; store.send = on }
 
     /** [who] ("ui" or "play") keeps the phone listening for the PC while [on]. */
     fun setActive(who: String, on: Boolean) {
@@ -96,7 +99,7 @@ object SyncManager {
         cancel()
         watch?.cancel(); watch = null
         store.savePc(null)
-        pc = null; host = null; connected = false; always = false; exact = false
+        pc = null; host = null; connected = false; always = false; exact = false; send = true
     }
 
     private fun updateWatch() {
@@ -133,6 +136,7 @@ object SyncManager {
             try { return@withContext block(SyncClient(p, h, Build.MODEL)) }
             catch (e: WrongCode) { throw e }
             catch (e: FolderMissing) { throw e }
+            catch (e: PcFull) { throw e }
             catch (e: IOException) { ensureActive(); host = null }
         }
         var refused: WrongCode? = null
@@ -166,8 +170,11 @@ object SyncManager {
                 if (!quiet) state = SyncState.Checking
                 if (!canRead()) throw Stop(SyncProblem.NO_PERMISSION)
                 val remote = io { it.manifest() }
-                val wantExact = exact
-                val plan = withContext(Dispatchers.IO) { SyncPlan.of(remote, store.present().keys, store.sent(), wantExact) }
+                val wantExact = exact; val wantSend = send && remote.accepts
+                val plan = withContext(Dispatchers.IO) {
+                    val here = store.present()
+                    SyncPlan.of(remote.files, here.keys, store.sent(remote.id), wantExact, if (wantSend) here.values else emptyList())
+                }
                 connected = true
                 when {
                     plan.isEmpty -> {
@@ -177,12 +184,12 @@ object SyncManager {
                         if (origin == Origin.PC) tell("uptodate")
                     }
                     // Deleting songs is always asked, even with "always allow".
-                    (approved || always) && plan.remove.isEmpty() -> copy(plan)
+                    (approved || always) && plan.remove.isEmpty() -> copy(plan, remote.id)
                     quiet && plan.fingerprint == store.declined -> state = SyncState.Idle
                     else -> {
-                        state = SyncState.Ask(plan)
+                        state = SyncState.Ask(plan, remote.id)
                         if (!appOpen) SyncService.showAsk(context, plan)
-                        if (!quiet) tell("asking", "n" to plan.copy.size)
+                        if (!quiet) tell("asking", "n" to plan.copy.size, "up" to plan.send.size)
                     }
                 }
             } catch (e: CancellationException) { throw e
@@ -193,13 +200,13 @@ object SyncManager {
     }
 
     fun accept() {
-        val plan = (state as? SyncState.Ask)?.plan
+        val ask = state as? SyncState.Ask
         SyncService.clearAsk(context)
         // The app was closed since the question was asked: compare again, keeping the yes.
-        if (plan == null) return check(Origin.PHONE, approved = true)
+        if (ask == null) return check(Origin.PHONE, approved = true)
         if (work?.isActive == true) return
         work = scope.launch {
-            try { copy(plan) }
+            try { copy(ask.plan, ask.folder) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { state = SyncState.Problem(problem(e)) }
             finally { SyncService.finish(context, state) }
@@ -223,20 +230,20 @@ object SyncManager {
 
     fun dismiss() { if (state is SyncState.Done || state is SyncState.Problem) state = SyncState.Idle }
 
-    private suspend fun copy(plan: SyncPlan) {
-        val total = plan.copy.size
+    private suspend fun copy(plan: SyncPlan, folder: String) {
+        val total = plan.copy.size + plan.send.size
         state = SyncState.Running(0, total, "", 0f)
         SyncService.start(context)
-        tell("running", "n" to total)
+        tell("running", "n" to plan.copy.size, "up" to plan.send.size)
         val lock = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "skinplayer:sync")
         lock.acquire(3 * 60 * 60_000L)
-        val sent = withContext(Dispatchers.IO) { store.sent() }
-        var ok = 0; var failed = 0; var removed = 0
+        val sent = withContext(Dispatchers.IO) { store.sent(folder) }
+        var ok = 0; var failed = 0; var removed = 0; var up = 0
         try {
             val free = withContext(Dispatchers.IO) { store.freeBytes() }
-            if (plan.bytes + 100_000_000L > free) throw Stop(SyncProblem.NO_SPACE)
+            if (plan.copy.isNotEmpty() && plan.bytes + 100_000_000L > free) throw Stop(SyncProblem.NO_SPACE)
             var bytes = 0L
-            val all = plan.bytes.coerceAtLeast(1)
+            val all = (plan.bytes + plan.send.sumOf { it.size }).coerceAtLeast(1)
             var lost = 0
             for ((i, f) in plan.copy.withIndex()) {
                 state = SyncState.Running(i, total, f.path.substringAfterLast("/").substringBeforeLast("."), bytes.toFloat() / all)
@@ -246,11 +253,11 @@ object SyncManager {
                     val local = io { c ->
                         val fetch = { sink: (ByteArray, Int) -> Unit -> c.download(f) { b, n -> coroutineCheck(); sink(b, n) } }
                         val old = sent[key]
-                        val id = old?.let { store.present()[it.local.lowercase()] }
+                        val id = old?.let { store.present()[it.local.lowercase()]?.id }
                         if (old != null && id != null) { store.replace(id, fetch); old.local } else store.insert(f, fetch)
                     }
                     sent[key] = Sent(f.size, f.mtime, local)
-                    withContext(Dispatchers.IO) { store.saveSent(sent) }
+                    withContext(Dispatchers.IO) { store.saveSent(folder, sent) }
                     ok++; lost = 0
                 } catch (e: CancellationException) { throw e
                 } catch (e: Exception) {
@@ -260,24 +267,40 @@ object SyncManager {
                 }
                 bytes += f.size
             }
+            if (lost < 3) for ((i, f) in plan.send.withIndex()) {
+                state = SyncState.Running(plan.copy.size + i, total, f.path.substringAfterLast("/").substringBeforeLast("."), bytes.toFloat() / all, true)
+                SyncService.progress(context)
+                try {
+                    val there = io { c -> store.read(f) { song, size -> c.upload(f.path, size, song) { coroutineCheck() } } }
+                    sent[there.path.lowercase()] = Sent(there.size, there.mtime, f.path, mine = true)
+                    withContext(Dispatchers.IO) { store.saveSent(folder, sent) }
+                    up++; lost = 0
+                } catch (e: CancellationException) { throw e
+                } catch (e: PcFull) { throw Stop(SyncProblem.PC_FULL)
+                } catch (e: Exception) {
+                    failed++
+                    if (++lost >= 3) { failed = total - ok - up; break }
+                }
+                bytes += f.size
+            }
             if (failed == 0) withContext(Dispatchers.IO) {
                 val here = store.present()
                 for (k in plan.remove) {
-                    val id = here[sent[k]?.local?.lowercase() ?: continue] ?: continue
+                    val id = here[sent[k]?.local?.lowercase() ?: continue]?.id ?: continue
                     if (store.delete(id)) { sent.remove(k); removed++ }
                 }
-                if (removed > 0) store.saveSent(sent)
+                if (removed > 0) store.saveSent(folder, sent)
             }
             if (failed == 0) store.lastSync = System.currentTimeMillis()
-            state = SyncState.Done(ok, failed, removed)
+            state = SyncState.Done(ok, failed, removed, up)
         } finally {
             if (lock.isHeld) lock.release()
             if (ok > 0 || removed > 0) libraryVersion++
         }
-        tell("done", "ok" to ok, "fail" to failed)
+        tell("done", "ok" to ok, "up" to up, "fail" to failed)
     }
 
-    /** Lets Cancel stop a download between two chunks. */
+    /** Lets Cancel stop a song between two chunks. */
     private fun coroutineCheck() { if (work?.isActive != true) throw CancellationException() }
 
     private suspend fun tell(what: String, vararg more: Pair<String, Any>) {
