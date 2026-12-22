@@ -68,7 +68,7 @@ SkinPlayer memutar file yang sudah Anda miliki. Aplikasi ini tidak melakukan str
 
 Tersedia dalam bahasa Inggris dan Indonesia.
 
-## Release notes 1.0.0 (Play Console)
+## Release notes 1.0.1 (Play Console)
 
 <en-US>
 First release.
