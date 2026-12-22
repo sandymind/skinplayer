@@ -1,7 +1,6 @@
 package id.my.sandymind.skinplayer.playback
 
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -9,9 +8,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.cast.CastPlayer
@@ -20,6 +17,7 @@ import com.google.android.gms.cast.framework.CastContext
 import id.my.sandymind.skinplayer.cast.CastServer
 import id.my.sandymind.skinplayer.cast.CastState
 import id.my.sandymind.skinplayer.sync.SyncManager
+import id.my.sandymind.skinplayer.ui.Prefs
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import id.my.sandymind.skinplayer.MainActivity
@@ -33,6 +31,7 @@ class PlaybackService : MediaSessionService() {
     /** Plays on a Cast device; the session switches to it while a cast is on. */
     private var cast: CastPlayer? = null
     private var castBase: String? = null
+    private var castSpectrum: CastSpectrum? = null
     private lateinit var queue: QueueStore
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val savePosition = object : Runnable {
@@ -44,11 +43,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val renderers = object : DefaultRenderersFactory(this) {
-            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? =
-                super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)?.let { SpectrumAudioSink(it) }
-        }
-        val player: ExoPlayer = ExoPlayer.Builder(this, renderers)
+        val player: ExoPlayer = ExoPlayer.Builder(this, spectrumRenderers(this))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 /* handleAudioFocus = */ true,
@@ -66,6 +61,7 @@ class PlaybackService : MediaSessionService() {
         }
         PlayStats.init(this)
         SyncManager.init(this)
+        CastState.eqDelayMs = Prefs(this).castEqDelay
         local = player
         val listener = object : Player.Listener {
             // Leaving a song: finished or heard for a while counts as played, an early "next" as a skip.
@@ -156,6 +152,7 @@ class PlaybackService : MediaSessionService() {
         }
         local.pause()
         s.player = c
+        castSpectrum = CastSpectrum(this, c).also { it.start() }
         CastState.device = runCatching { CastContext.getSharedInstance(this).sessionManager.currentCastSession?.castDevice?.friendlyName }.getOrNull() ?: "TV"
     }
 
@@ -163,6 +160,7 @@ class PlaybackService : MediaSessionService() {
     private fun toLocal() {
         val c = cast ?: return
         val s = session ?: return
+        castSpectrum?.stop(); castSpectrum = null
         if (s.player === c) {
             val items = (0 until c.mediaItemCount).map { i ->
                 val m = c.getMediaItemAt(i)
@@ -194,6 +192,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         handler.removeCallbacks(savePosition)
         session?.player?.let { queue.saveState(it) }
+        castSpectrum?.stop(); castSpectrum = null
         cast?.run { setSessionAvailabilityListener(null); release() }
         SyncManager.setActive("play", false)
         CastServer.stop()

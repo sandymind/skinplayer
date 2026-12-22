@@ -2,6 +2,7 @@ package id.my.sandymind.skinplayer.cast
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.android.gms.cast.CastMediaControlIntent
@@ -21,4 +22,8 @@ class CastOptionsProvider : OptionsProvider {
 /** The device being cast to, for the UI; null when playing on the phone. */
 object CastState {
     var device by mutableStateOf<String?>(null)
+    /** How much later the equalizer moves than the device's reported position; set by ear in the cast dialog. */
+    var eqDelayMs by mutableIntStateOf(0)
+    /** The equalizer is on screen, so it is worth keeping it in step with the device. */
+    var eqVisible = false
 }

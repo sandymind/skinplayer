@@ -66,6 +66,11 @@ class Prefs(context: Context) {
         get() = SongSort.of(p.getString("plsort", null), SongSort.ORDER)
         set(v) = p.edit { putString("plsort", v.key) }
 
+    /** Equalizer timing while casting, in ms. Belongs to the TV or speaker at home, so it isn't in backups. */
+    var castEqDelay: Int
+        get() = p.getInt("casteq", 0).coerceIn(-2000, 2000)
+        set(v) = p.edit { putInt("casteq", v) }
+
     /** Settings for a backup; favorites go separately, since song numbers differ between phones. */
     fun export(): Map<String, Any> = p.all.filterKeys { it in TEXTS || it in SWITCHES }.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
 

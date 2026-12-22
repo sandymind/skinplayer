@@ -24,7 +24,8 @@ By Sandy Mind, Palu.
 - **Cast** (Play screen) to a Chromecast, Google TV / Android TV or Nest speaker on the same Wi-Fi.
   The phone serves the songs to the device from a small web server that runs only while casting,
   answers only on the local network with a random address, and only hands out music files and
-  covers. Needs Google Play services; uses Google Cast (proprietary SDK by Google).
+  covers. The equalizer keeps moving on the phone: it reads the same song muted, only while the equalizer is
+  visible, and its timing can be set in the cast dialog. Needs Google Play services; uses Google Cast (proprietary SDK by Google).
 - **PC sync** (Settings): copies new songs both ways between a PC music folder (MP3, FLAC, WAV,
   M4A, AAC, OGG, OPUS, with subfolders) and Music/MediaTools over the local network, with MediaTools for Windows. Pair once by
   QR or code; press Sync on either side; approve on the phone or allow always. Songs deleted on the

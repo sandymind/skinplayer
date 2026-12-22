@@ -40,6 +40,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import id.my.sandymind.skinplayer.cast.CastState
 import id.my.sandymind.skinplayer.interop.MediaToolsLink
 import id.my.sandymind.skinplayer.library.MusicLibrary
 import id.my.sandymind.skinplayer.library.Track
@@ -290,6 +291,7 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(SyncManager.libraryVersion) { if (SyncManager.libraryVersion > 0) reloadLibrary() }
             LaunchedEffect(screen) { applyFullscreen(screen == Screen.FULL) }
+            LaunchedEffect(screen, resumed) { CastState.eqVisible = resumed && (screen == Screen.PLAYER || screen == Screen.FULL) }
 
             // Follow RomaLyrics while its lyrics are on screen, and keep its own notch closed meanwhile.
             val lyricsOn = if (artMode && !classic) artLyrics != ArtLyrics.ART_ONLY else lyricsMode != LyricsMode.OFF
@@ -635,6 +637,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         resumed = false
+        CastState.eqVisible = false // drawing stops with the screen, so don't wait for it
         super.onPause()
     }
 

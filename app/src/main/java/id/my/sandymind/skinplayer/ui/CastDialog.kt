@@ -1,6 +1,9 @@
 package id.my.sandymind.skinplayer.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +45,21 @@ fun CastDialog(skin: Skin, onClose: () -> Unit) {
     val casting = CastState.device
     SkinDialog(skin, if (casting != null) tr("Casting to $casting", "Cast ke $casting") else tr("Cast to a device", "Cast ke perangkat"), onClose) {
         if (casting != null) {
+            fun shift(by: Int) {
+                CastState.eqDelayMs = (CastState.eqDelayMs + by).coerceIn(-2000, 2000)
+                Prefs(context).castEqDelay = CastState.eqDelayMs
+            }
+            val ms = CastState.eqDelayMs
+            DialogText(skin, tr("Equalizer timing: ", "Waktu equalizer: ") + when {
+                ms == 0 -> tr("normal", "normal")
+                ms > 0 -> tr("$ms ms later", "$ms ms lebih lambat")
+                else -> tr("${-ms} ms earlier", "${-ms} ms lebih cepat")
+            })
+            DialogText(skin, tr("Adjust it if the bars don't match what you hear.", "Atur bila gerak bar tidak pas dengan suaranya."), 0.7f)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f)) { DialogKey(skin, tr("− Earlier", "− Lebih cepat"), { shift(-100) }) }
+                Box(Modifier.weight(1f)) { DialogKey(skin, tr("Later +", "Lebih lambat +"), { shift(100) }) }
+            }
             DialogKey(skin, tr("Stop casting", "Hentikan cast"), { router.unselect(MediaRouter.UNSELECT_REASON_STOPPED); onClose() })
         } else {
             if (routes.isEmpty()) DialogText(skin, tr(
