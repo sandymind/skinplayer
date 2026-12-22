@@ -73,6 +73,11 @@ fun SkinBackground(skin: Skin, modifier: Modifier = Modifier, content: @Composab
 }
 
 fun DrawScope.drawSkinBackground(skin: Skin, t: Float) {
+    drawSkinColors(skin, t)
+    if (skin.energyPattern) drawEnergyPattern(skin)
+}
+
+private fun DrawScope.drawSkinColors(skin: Skin, t: Float) {
     val c = skin.background
     if (c.size <= 2) {
         drawRect(Brush.verticalGradient(if (c.size == 1) listOf(c[0], c[0]) else c))

@@ -1,0 +1,10 @@
+{
+  "format": 1, "id": "emerald-void", "name": "Emerald Void", "author": "Sandy Mind",
+  "background": { "colors": ["#000000"], "pattern": "energy" },
+  "body": { "style": "flat", "colors": ["#00000000"], "edge": "#1a7a3a" },
+  "text": "#d9f7e1", "accent": "#2bff6a",
+  "lcd": { "bg": "#a6000000", "text": "#5dff8c" },
+  "keys": { "bg": "#07160c", "text": "#d9f7e1", "shape": "round" },
+  "equalizer": { "style": "energy", "bars": 20, "segments": 16,
+    "low": "#065a24", "mid": "#17d64f", "high": "#c8ff9a", "peak": "#eaffd8", "peakFall": 1.0 }
+}

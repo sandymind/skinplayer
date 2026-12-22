@@ -34,7 +34,7 @@ By Sandy Mind, Palu.
   The PC's Sync button is heard while SkinPlayer is open or playing, otherwise at the next opening.
   Requests and lists are signed with the pairing code (HMAC-SHA256); the songs travel unencrypted.
 - **Classic look** (Settings): the original player with the 3×3 keypad.
-- Five built-in skins (Graphite, Clear Glass, Flow Glass, Lime LCD, Deep Blue) and
+- Six built-in skins (Graphite, Emerald Void, Clear Glass, Flow Glass, Lime LCD, Deep Blue) and
   import of your own skin as a `.zip`.
 - Remembers the play queue, position, shuffle and repeat, even after the app is closed or
   the phone restarts (headset play button resumes it).
@@ -104,14 +104,16 @@ The files may sit at the root of the zip or inside one folder. All colours are `
 | `background.colors` | 1–2 colours = vertical gradient; 3+ = first is the base, the rest are soft colour blobs |
 | `background.animate` | `true` lets the blobs drift slowly |
 | `background.image` | optional PNG/JPG/WebP (max 4 MB), cropped to fill the screen |
+| `background.pattern` | `energy` draws streams of comic-book energy in the equalizer's `low` and `mid` colours (use a see-through `body`) |
 | `body.style` | `metal` (brushed), `glass` (frosted, use translucent colours) or `flat` |
 | `lcd.glass` | rounded, see-through screen for glass skins |
 | `lcd.font` | optional `.ttf`/`.otf` for the LCD text (default: monospace) |
 | `keys.shape` | `pill`, `round` or `square` |
 | `keys.lit` | label colour of a key that is on (default: `accent`) |
-| `equalizer.style` | `led`, `lcd` or `scope` (the default; users can override it) |
+| `equalizer.style` | `led`, `lcd`, `scope` or `energy` (the default; users can override it) |
 | `equalizer.bars` / `segments` | 4–32 columns, 4–40 segments (LCD: pixel rows) |
 | `equalizer.smooth` | LED style only: one rounded gradient bar instead of segments |
+| `equalizer.hollow` | energy style only: colour of the dark dots (default: `lcd.bg`) |
 | `equalizer.peakFall` | how fast peak caps fall, in bar heights per second (0.1–5) |
 
 Missing fields fall back to sensible defaults. Limits: 10 MB per zip, 32 files, only

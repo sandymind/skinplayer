@@ -209,7 +209,7 @@ fun PlayerScreen(
                             modifier = Modifier.align(Alignment.TopStart),
                         )
                         if (eqLabelUntil > now) Text(
-                            when (eqStyle) { EqStyle.LED -> "LED BAR"; EqStyle.LCD -> tr("LCD PIXEL", "LCD PIKSEL"); EqStyle.SCOPE -> tr("SCOPE", "OSILOSKOP") },
+                            when (eqStyle) { EqStyle.LED -> "LED BAR"; EqStyle.LCD -> tr("LCD PIXEL", "LCD PIKSEL"); EqStyle.SCOPE -> tr("SCOPE", "OSILOSKOP"); EqStyle.ENERGY -> tr("ENERGY", "ENERGI") },
                             style = lcd.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                             modifier = Modifier.align(Alignment.TopEnd),
                         )

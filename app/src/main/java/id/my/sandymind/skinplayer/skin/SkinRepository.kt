@@ -13,7 +13,7 @@ class SkinRepository(private val context: Context) {
 
     private fun builtIns(): List<Skin> {
         val am = context.assets
-        val order = listOf("graphite", "clear-glass", "flow-glass", "lime-lcd", "deep-blue")
+        val order = listOf("graphite", "emerald-void", "clear-glass", "flow-glass", "lime-lcd", "deep-blue")
         val dirs = am.list("skins")?.toList().orEmpty().sortedBy { order.indexOf(it).let { i -> if (i < 0) 99 else i } }
         return dirs.mapNotNull { dir ->
             runCatching {

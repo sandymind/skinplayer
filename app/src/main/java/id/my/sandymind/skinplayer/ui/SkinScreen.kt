@@ -58,12 +58,12 @@ fun SkinScreen(
             Spacer(Modifier.height(14.dp))
             Text(tr("Equalizer", "Equalizer"), style = text.copy(fontSize = 13.sp))
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val opts = listOf(null to tr("Skin's", "Ikut skin"), EqStyle.LED to "LED", EqStyle.LCD to "LCD", EqStyle.SCOPE to tr("Scope", "Osilo"))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val opts = listOf(null to tr("Skin's", "Ikut skin"), EqStyle.LED to "LED", EqStyle.LCD to "LCD", EqStyle.SCOPE to tr("Scope", "Osilo"), EqStyle.ENERGY to tr("Energy", "Energi"))
                 opts.forEach { (style, label) ->
                     val lit = eqOverride == style
                     SkinKey(skin, { onEq(style) }, Modifier.weight(1f).height(40.dp), lit = lit) {
-                        Text(label, style = if (lit) key.copy(color = skin.keyLit) else key, maxLines = 1)
+                        Text(label, style = if (lit) key.copy(fontSize = 12.sp, color = skin.keyLit) else key.copy(fontSize = 12.sp), maxLines = 1)
                     }
                 }
             }
@@ -122,7 +122,7 @@ private fun SkinCard(
             Text(s.name, style = text.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold))
             if (s.author.isNotBlank()) Text(s.author, style = text.copy(fontSize = 12.sp, color = current.text.copy(alpha = 0.7f)))
             Text(
-                when (s.eq.style) { EqStyle.LED -> "LED bar"; EqStyle.LCD -> "LCD"; EqStyle.SCOPE -> "Scope" },
+                when (s.eq.style) { EqStyle.LED -> "LED bar"; EqStyle.LCD -> "LCD"; EqStyle.SCOPE -> "Scope"; EqStyle.ENERGY -> tr("Energy", "Energi") },
                 style = text.copy(fontSize = 12.sp, color = current.text.copy(alpha = 0.7f)),
             )
             if (selected) Text("✓", style = text.copy(fontSize = 16.sp, color = current.accent, fontWeight = FontWeight.Bold))

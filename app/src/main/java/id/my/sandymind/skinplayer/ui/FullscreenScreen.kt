@@ -136,7 +136,7 @@ fun FullscreenScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     // Icons only; the mode they switch to shows for a moment above them.
-                    val eqName = when (eqStyle) { EqStyle.LED -> "EQ: LED"; EqStyle.LCD -> "EQ: LCD"; EqStyle.SCOPE -> tr("EQ: Scope", "EQ: Osiloskop") }
+                    val eqName = when (eqStyle) { EqStyle.LED -> "EQ: LED"; EqStyle.LCD -> "EQ: LCD"; EqStyle.SCOPE -> tr("EQ: Scope", "EQ: Osiloskop"); EqStyle.ENERGY -> tr("EQ: Energy", "EQ: Energi") }
                     val lyricsName = lyricsModeLabel(lyricsMode)
                     var hint by remember { mutableStateOf<String?>(null) }
                     LaunchedEffect(hint) { if (hint != null) { kotlinx.coroutines.delay(1500); hint = null } }

@@ -12,7 +12,7 @@ import java.io.File
 import java.io.InputStream
 
 enum class EqStyle(val key: String) {
-    LED("led"), LCD("lcd"), SCOPE("scope");
+    LED("led"), LCD("lcd"), SCOPE("scope"), ENERGY("energy");
     fun next() = entries[(ordinal + 1) % entries.size]
     companion object { fun of(s: String?) = entries.firstOrNull { it.key == s } ?: LED }
 }
@@ -36,6 +36,8 @@ data class EqLook(
     val peakFall: Float,
     /** LED style only: one smooth rounded bar instead of separate segments. */
     val smooth: Boolean,
+    /** Energy style only: the dark dots in the field, the colour of the screen behind it. */
+    val hollow: Color = Color.Black,
 )
 
 /** A skin as described in README.md ("Skin format"). Built-ins live in assets/skins, imports in filesDir/skins. */
@@ -46,6 +48,8 @@ data class Skin(
     val builtIn: Boolean,
     val background: List<Color>,
     val animatedBackground: Boolean,
+    /** Streams of comic-book energy in the equalizer's colours, over the first background colour. */
+    val energyPattern: Boolean,
     val bodyStyle: BodyStyle,
     val body: List<Color>,
     val edge: Color,
@@ -105,6 +109,7 @@ data class Skin(
                 builtIn = builtIn,
                 background = colors(bg.optJSONArray("colors"), listOf(Color(0xFF1B1C20))),
                 animatedBackground = bg.optBoolean("animate", false),
+                energyPattern = bg.optString("pattern") == "energy",
                 bodyStyle = BodyStyle.of(body.optString("style")),
                 body = colors(body.optJSONArray("colors"), listOf(Color(0xFF2B2D31))),
                 edge = color(body.optString("edge"), Color(0x33FFFFFF)),
@@ -127,6 +132,7 @@ data class Skin(
                     peak = color(eq.optString("peak"), Color.White),
                     peakFall = eq.optDouble("peakFall", 1.0).toFloat().coerceIn(0.1f, 5f),
                     smooth = eq.optBoolean("smooth", false),
+                    hollow = color(eq.optString("hollow"), color(lcd.optString("bg"), Color(0xFF101010)).copy(alpha = 1f)),
                 ),
                 backgroundImage = image,
                 font = font,

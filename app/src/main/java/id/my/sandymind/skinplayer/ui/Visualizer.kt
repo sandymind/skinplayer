@@ -38,6 +38,9 @@ private class VizState {
     val peak = FloatArray(MAX_BARS)
     val hold = FloatArray(MAX_BARS)
     val wave = FloatArray(SpectrumBus.WAVE)
+    /** Clock of the energy style; louder music makes it run faster. */
+    var flow = 0f
+    val path = Path()
     var lastNanos = 0L
 
     fun step(now: Long, bars: Int, peakFall: Float, playing: Boolean) {
@@ -46,6 +49,7 @@ private class VizState {
         val frame = SpectrumBus.current
         val fresh = playing && frame != null && now - frame.shownAtNanos < 400_000_000L
         val n = SpectrumBus.BANDS
+        var loud = 0f
         for (i in 0 until bars) {
             var target = 0f
             if (fresh) {
@@ -59,7 +63,9 @@ private class VizState {
             if (level[i] >= peak[i]) { peak[i] = level[i]; hold[i] = 0.35f }
             else if (hold[i] > 0f) hold[i] -= dt
             else peak[i] = max(level[i], peak[i] - peakFall * dt)
+            loud += level[i] / bars
         }
+        if (playing) flow += dt * (0.06f + 0.35f * loud)
         if (fresh) frame!!.wave.copyInto(wave)
         else for (i in wave.indices) wave[i] *= 0.88f
     }
@@ -88,6 +94,7 @@ fun Visualizer(look: EqLook, style: EqStyle, playing: Boolean, idle: Color, modi
             EqStyle.LED -> if (look.smooth) smoothBars(state, look, idle) else ledBars(state, look, idle, grid)
             EqStyle.LCD -> lcdPixels(state, look, idle, grid)
             EqStyle.SCOPE -> scope(state, look, idle)
+            EqStyle.ENERGY -> energy(state.level, state.flow, look, state.path)
         }
     }
 }
