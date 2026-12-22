@@ -76,14 +76,15 @@ fun FullscreenScreen(
     SkinBackground(skin) {
         Box(
             Modifier.fillMaxSize().background(skin.lcdBg)
-                .pointerInput(Unit) { detectTapGestures { if (visible) visible = false else poke() } }
-                .padding(horizontal = if (landscape) 40.dp else 18.dp, vertical = if (landscape) 18.dp else 36.dp),
+                .pointerInput(Unit) { detectTapGestures { if (visible) visible = false else poke() } },
         ) {
             VisualizerArea(
                 skin, eqStyle, player?.playing == true, lyricsMode, link,
                 position = { player?.positionNow() ?: 0L },
                 lines = if (landscape) 3 else 5, textSize = if (landscape) 22.sp else 20.sp,
                 landscape = landscape, modifier = Modifier.fillMaxSize(),
+                // The equalizer runs to every edge of the display; only the words keep clear of them.
+                sides = if (landscape) 40.dp else 18.dp, ends = if (landscape) 18.dp else 36.dp,
             )
         }
         AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(600)), modifier = Modifier.fillMaxSize()) {

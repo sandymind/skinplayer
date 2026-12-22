@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.my.sandymind.skinplayer.lyrics.LyricsStatus
@@ -87,21 +88,24 @@ fun lyricsModeLabel(m: LyricsMode) = when (m) {
 fun VisualizerArea(
     skin: Skin, eqStyle: EqStyle, playing: Boolean, mode: LyricsMode, link: RomaLyricsLink,
     position: () -> Long, lines: Int, textSize: TextUnit, landscape: Boolean, modifier: Modifier = Modifier,
+    /** Room kept around the lyrics, not the equalizer: left and right, and at the top or bottom of the area. */
+    sides: Dp = 0.dp, ends: Dp = 0.dp,
 ) {
     val viz = @Composable { m: Modifier -> Visualizer(skin.eq, eqStyle, playing, skin.lcdText, m) }
     when (mode) {
         LyricsMode.OFF -> viz(modifier)
         LyricsMode.OVER -> Box(modifier) {
             viz(Modifier.fillMaxSize().alpha(0.3f))
-            LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxSize(), fill = true)
+            LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxSize().padding(horizontal = sides, vertical = ends), fill = true)
         }
         LyricsMode.TOP, LyricsMode.BOTTOM -> Column(modifier, verticalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 10.dp)) {
-            if (mode == LyricsMode.TOP) LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxWidth())
+            if (mode == LyricsMode.TOP) LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxWidth().padding(start = sides, end = sides, top = ends))
             viz(Modifier.fillMaxWidth().weight(1f))
-            if (mode == LyricsMode.BOTTOM) LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxWidth())
+            if (mode == LyricsMode.BOTTOM) LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxWidth().padding(start = sides, end = sides, bottom = ends))
         }
         LyricsMode.HALF_TOP, LyricsMode.HALF_BOTTOM -> Column(modifier, verticalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 10.dp)) {
-            val half = @Composable { LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxWidth().weight(1f), fill = true) }
+            val half = @Composable { LyricsPanel(skin, link, position, lines, textSize, Modifier.fillMaxWidth().weight(1f).padding(start = sides, end = sides,
+                top = if (mode == LyricsMode.HALF_TOP) ends else 0.dp, bottom = if (mode == LyricsMode.HALF_BOTTOM) ends else 0.dp), fill = true) }
             if (mode == LyricsMode.HALF_TOP) half()
             viz(Modifier.fillMaxWidth().weight(1f))
             if (mode == LyricsMode.HALF_BOTTOM) half()
