@@ -100,6 +100,10 @@ import id.my.sandymind.skinplayer.ui.PlaylistScreen
 import id.my.sandymind.skinplayer.ui.Prefs
 import id.my.sandymind.skinplayer.ui.SkinDialog
 import id.my.sandymind.skinplayer.ui.SkinScreen
+import id.my.sandymind.skinplayer.ui.SyncAskDialog
+import id.my.sandymind.skinplayer.ui.SyncScreen
+import id.my.sandymind.skinplayer.sync.SyncManager
+import id.my.sandymind.skinplayer.sync.SyncState
 import id.my.sandymind.skinplayer.ui.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -107,7 +111,7 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { HOME, PLAYER, LIBRARY, PLAYLISTS, FULL, SKINS, ABOUT, TAGS, SETTINGS }
+private enum class Screen { HOME, PLAYER, LIBRARY, PLAYLISTS, FULL, SKINS, ABOUT, TAGS, SETTINGS, SYNC }
 
 /** Dialogs opened from outside a screen. */
 private sealed interface Popup {
@@ -241,6 +245,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        SyncManager.init(this)
         skinRepo = SkinRepository(this)
         playlistStore = PlaylistStore(this)
         lyrics = RomaLyricsLink(this)
@@ -293,6 +298,7 @@ class MainActivity : ComponentActivity() {
                 else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
                 enableEdgeToEdge(style, style)
             }
+            LaunchedEffect(SyncManager.libraryVersion) { if (SyncManager.libraryVersion > 0) reloadLibrary() }
             LaunchedEffect(screen) { applyFullscreen(screen == Screen.FULL) }
 
             // Follow RomaLyrics while its lyrics are on screen, and keep its own notch closed meanwhile.
@@ -436,17 +442,20 @@ class MainActivity : ComponentActivity() {
                             onLanguage = { indonesian = it; prefs.indonesian = it },
                             onBack = { screen = Screen.SETTINGS },
                         )
+                        Screen.SYNC -> SyncScreen(current) { screen = Screen.SETTINGS }
                         Screen.SETTINGS -> SettingsScreen(
                             skin = current, tracks = tracks.orEmpty(), folder = libraryFolder,
                             onFolder = { libraryFolder = it; prefs.libraryFolder = it },
                             classic = classic, onClassic = { classic = it; prefs.classicUi = it },
                             onSkins = { skinMessage = null; skinsFrom = Screen.SETTINGS; screen = Screen.SKINS },
                             onAbout = { screen = Screen.ABOUT },
+                            onSync = { SyncManager.dismiss(); screen = Screen.SYNC },
                             // Leaving settings lands on the look that is now on.
                             onBack = { screen = if (classic && settingsFrom == Screen.HOME) Screen.PLAYER else settingsFrom },
                         )
                     }
                     Popups(current)
+                    (SyncManager.state as? SyncState.Ask)?.let { SyncAskDialog(current, it.plan) }
                   }
                 }
             }
@@ -614,6 +623,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        SyncManager.setActive("ui", true)
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         lifecycleScope.launch {
             val c = runCatching { MediaController.Builder(this@MainActivity, token).buildAsync().await() }.getOrNull() ?: return@launch
@@ -637,6 +647,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        SyncManager.setActive("ui", false)
         player?.release(); player = null
         controller?.release(); controller = null
         super.onStop()

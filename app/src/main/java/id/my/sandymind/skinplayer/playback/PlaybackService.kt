@@ -19,6 +19,7 @@ import androidx.media3.cast.SessionAvailabilityListener
 import com.google.android.gms.cast.framework.CastContext
 import id.my.sandymind.skinplayer.cast.CastServer
 import id.my.sandymind.skinplayer.cast.CastState
+import id.my.sandymind.skinplayer.sync.SyncManager
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import id.my.sandymind.skinplayer.MainActivity
@@ -64,6 +65,7 @@ class PlaybackService : MediaSessionService() {
             player.prepare() // ready to continue, but stays paused
         }
         PlayStats.init(this)
+        SyncManager.init(this)
         local = player
         val listener = object : Player.Listener {
             // Leaving a song: finished or heard for a while counts as played, an early "next" as a skip.
@@ -78,6 +80,9 @@ class PlaybackService : MediaSessionService() {
                     Player.DISCONTINUITY_REASON_REMOVE -> if (old.positionMs >= PlayStats.HEARD_MS) PlayStats.record(id, heard = true)
                 }
             }
+
+            // While music plays, the Sync button in MediaTools on the PC is heard with the app closed too.
+            override fun onIsPlayingChanged(isPlaying: Boolean) = SyncManager.setActive("play", isPlaying)
 
             override fun onEvents(p: Player, events: Player.Events) {
                 if (events.contains(Player.EVENT_TIMELINE_CHANGED)) queue.saveItems(p)
@@ -190,6 +195,7 @@ class PlaybackService : MediaSessionService() {
         handler.removeCallbacks(savePosition)
         session?.player?.let { queue.saveState(it) }
         cast?.run { setSessionAvailabilityListener(null); release() }
+        SyncManager.setActive("play", false)
         CastServer.stop()
         CastState.device = null
         local.release()

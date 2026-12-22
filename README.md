@@ -25,6 +25,12 @@ By Sandy Mind, Palu.
   The phone serves the songs to the device from a small web server that runs only while casting,
   answers only on the local network with a random address, and only hands out music files and
   covers. Needs Google Play services; uses Google Cast (proprietary SDK by Google).
+- **PC sync** (Settings): copies a PC music folder (MP3, FLAC, WAV, M4A, AAC, OGG, OPUS, with
+  subfolders) to Music/MediaTools over the local network, with MediaTools for Windows. Pair once by
+  QR or code; press Sync on either side; approve on the phone or allow always. Songs deleted on the
+  PC stay unless "Exact copy" is on, which only deletes songs that sync copied, and always asks.
+  The PC's Sync button is heard while SkinPlayer is open or playing, otherwise at the next opening.
+  Requests and lists are signed with the pairing code (HMAC-SHA256); the songs travel unencrypted.
 - **Classic look** (Settings): the original player with the 3×3 keypad.
 - Five built-in skins (Graphite, Clear Glass, Flow Glass, Lime LCD, Deep Blue) and
   import of your own skin as a `.zip`.
