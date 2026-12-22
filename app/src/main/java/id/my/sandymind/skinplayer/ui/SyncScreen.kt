@@ -33,6 +33,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -62,7 +63,11 @@ fun SyncScreen(skin: Skin, onBack: () -> Unit) {
         val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
         GmsBarcodeScanning.getClient(context, options).startScan()
             .addOnSuccessListener { b -> Pc.fromQr(b.rawValue.orEmpty())?.let { SyncManager.pair(it) } ?: toast(notOurs) }
-            .addOnFailureListener { toast(noScanner) }
+            .addOnFailureListener { e ->
+                // Leaving the scanner with Back arrives here too, as INTERNAL.
+                val left = (e as? MlKitException)?.errorCode in listOf(MlKitException.CODE_SCANNER_CANCELLED, MlKitException.INTERNAL)
+                if (!left) toast(noScanner)
+            }
     }
 
     SkinBackground(skin) {
