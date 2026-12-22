@@ -8,7 +8,7 @@ runs no server for it: **Sandy Mind does not receive or collect any of your data
 ## What stays on your phone
 Your music library, playlists, favorites, play counts, play queue, settings and imported skins are kept in the
 app's own storage. If Android backup is on, Android may include them in your own Google backup. Deleting the
-app deletes them; your music files stay.
+app deletes them; your music files stay. "Back up" writes them to a file in the place you choose, only when you ask.
 
 ## When the app uses the network
 Only for things you start yourself:
@@ -54,7 +54,8 @@ SkinPlayer memutar file musik di HP Anda. Tidak ada akun, iklan, atau analitik, 
 untuk aplikasi ini: **Sandy Mind tidak menerima atau mengumpulkan data Anda.**
 
 - **Tetap di HP:** pustaka musik, playlist, favorit, hitungan putar, antrean, setelan, dan skin yang diimpor.
-  Bila cadangan Android aktif, Android bisa menyertakannya dalam cadangan Google milik Anda.
+  Bila cadangan Android aktif, Android bisa menyertakannya dalam cadangan Google milik Anda. "Cadangkan" menulisnya
+  ke file di tempat yang Anda pilih, hanya bila Anda meminta.
 - **Cari di internet (editor tag):** judul dan artis yang Anda ketik dikirim ke iTunes Search API milik Apple.
 - **Cast:** lagu dan sampulnya dikirim lewat jaringan lokal ke perangkat yang Anda pilih, memakai Google Cast.
 - **Sync PC:** lagu disalin antara HP dan PC Anda sendiri lewat jaringan lokal, setelah keduanya dipasangkan.

@@ -56,16 +56,28 @@ class SkinRepository(private val context: Context) {
                 }
             }
         }
+        install(files)
+    }
+
+    /** The imported skins' files by skin id, for a backup. */
+    fun importedFiles(): Map<String, List<File>> =
+        importDir.listFiles()?.filter { it.isDirectory }?.associate { d -> d.name to d.listFiles()?.filter { it.isFile }.orEmpty() }.orEmpty()
+
+    /** Checks and stores one skin's files (flat names only). [expectedId]: refuse a skin that calls itself something else. */
+    fun install(files: Map<String, ByteArray>, expectedId: String? = null): Skin {
+        require(files.keys.all { it == safeName(it) && !it.startsWith(".") && ALLOWED.any { e -> it.lowercase().endsWith(e) } }) { "Unexpected file in the skin" }
         val json = files["skin.json"]?.toString(Charsets.UTF_8) ?: error("skin.json not found in the zip")
         // Parse once to validate before anything is written.
         val probe = Skin.parse(json, builtIn = false, open = { n -> files[safeName(n)]?.inputStream() }, fontFile = { null })
         require(builtIns().none { it.id == probe.id }) { "A built-in skin already uses the id \"${probe.id}\"" }
 
+        require(expectedId == null || probe.id == expectedId) { "Unexpected skin id" }
+
         val dir = File(importDir, probe.id)
         dir.deleteRecursively()
         dir.mkdirs()
         files.forEach { (name, bytes) -> File(dir, name).writeBytes(bytes) }
-        load(dir) ?: error("Skin could not be loaded")
+        return load(dir) ?: error("Skin could not be loaded")
     }
 
     fun delete(skin: Skin) {
@@ -95,7 +107,7 @@ class SkinRepository(private val context: Context) {
     private fun safeName(name: String) = name.replace('\\', '/').substringAfterLast('/')
 
     companion object {
-        private const val MAX_ZIP_BYTES = 10L * 1024 * 1024
+        const val MAX_ZIP_BYTES = 10L * 1024 * 1024
         private val ALLOWED = listOf(".json", ".png", ".jpg", ".jpeg", ".webp", ".ttf", ".otf")
     }
 }

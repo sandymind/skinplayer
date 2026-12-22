@@ -36,6 +36,9 @@ By Sandy Mind, Palu.
 - **Classic look** (Settings): the original player with the 3×3 keypad.
 - Six built-in skins (Graphite, Emerald Void, Clear Glass, Flow Glass, Lime LCD, Deep Blue) and
   import of your own skin as a `.zip`.
+- **Back up & restore** (Settings): playlists, favorites, play counts, settings and imported skins in one
+  `.zip` you keep. Restoring adds to what is on the phone and deletes nothing; songs are recognized by title,
+  artist and length, so it also works on another phone. Songs and the PC pairing are not included.
 - Remembers the play queue, position, shuffle and repeat, even after the app is closed or
   the phone restarts (headset play button resumes it).
 - Back key, tabs and list actions sit at the bottom, within reach of the thumb.

@@ -65,4 +65,22 @@ class Prefs(context: Context) {
     var playlistSort: SongSort
         get() = SongSort.of(p.getString("plsort", null), SongSort.ORDER)
         set(v) = p.edit { putString("plsort", v.key) }
+
+    /** Settings for a backup; favorites go separately, since song numbers differ between phones. */
+    fun export(): Map<String, Any> = p.all.filterKeys { it in TEXTS || it in SWITCHES }.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
+
+    /** Takes over a backup's settings; anything unknown or of the wrong kind is ignored. */
+    fun import(settings: Map<String, Any>) = p.edit {
+        if ("eq" !in settings) remove("eq") // the skin's own equalizer style
+        settings.forEach { (k, v) ->
+            if (k in TEXTS && v is String) putString(k, v)
+            if (k in SWITCHES && v is Boolean) putBoolean(k, v)
+        }
+    }
+
+    companion object {
+        const val LIBRARY_FOLDER = "libfolder"
+        private val TEXTS = setOf("skin", "eq", "lyrics", "libtab", "addfolder", LIBRARY_FOLDER, "artlyrics", "sort", "plsort")
+        private val SWITCHES = setOf("id", "classic", "artmode")
+    }
 }

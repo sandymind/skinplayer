@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ fun SettingsScreen(
     onSkins: () -> Unit,
     onAbout: () -> Unit,
     onSync: () -> Unit,
+    onBackup: () -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -69,6 +71,8 @@ fun SettingsScreen(
                 SettingLine(skin, Icons.Rounded.Dashboard, tr("Classic look", "Tampilan klasik"),
                     if (classic) tr("On: player with the 3×3 keypad", "Aktif: player dengan 9 tombol")
                     else tr("Off: Home, Play and Library at the bottom", "Mati: Beranda, Putar, dan Pustaka di bawah"), lit = classic) { onClassic(!classic) }
+                SettingLine(skin, Icons.Rounded.Save, tr("Back up & restore", "Cadangkan & pulihkan"),
+                    tr("Playlists, favorites, play counts, settings", "Playlist, favorit, hitungan putar, setelan"), onClick = onBackup)
                 SettingLine(skin, Icons.Rounded.Info, tr("About", "Tentang"), tr("Version, language, support", "Versi, bahasa, dukungan"), onClick = onAbout)
             }
             BottomBar(skin, onBack)

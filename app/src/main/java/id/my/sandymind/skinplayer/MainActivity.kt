@@ -58,6 +58,7 @@ import id.my.sandymind.skinplayer.tags.TagEditor
 import id.my.sandymind.skinplayer.ui.ArtCache
 import id.my.sandymind.skinplayer.ui.TagScreen
 import id.my.sandymind.skinplayer.ui.AboutScreen
+import id.my.sandymind.skinplayer.ui.BackupDialog
 import id.my.sandymind.skinplayer.ui.HomeScreen
 import id.my.sandymind.skinplayer.ui.NavBar
 import id.my.sandymind.skinplayer.ui.NavTab
@@ -120,6 +121,7 @@ private sealed interface Popup {
     data class ConfirmDelete(val track: Track) : Popup
     data object NeedRomaLyrics : Popup
     data object NeedMediaTools : Popup
+    data object Backup : Popup
 }
 
 class MainActivity : ComponentActivity() {
@@ -249,21 +251,9 @@ class MainActivity : ComponentActivity() {
         skinRepo = SkinRepository(this)
         playlistStore = PlaylistStore(this)
         lyrics = RomaLyricsLink(this)
-        eqOverride = prefs.eqOverride
-        indonesian = prefs.indonesian
-        lyricsMode = prefs.lyricsMode
         hasPermission = granted(audioPermission)
-        playlists = playlistStore.load()
-        favorites = prefs.favorites
-        addFolder = prefs.addFolder
-        classic = prefs.classicUi
-        songSort = prefs.songSort
-        playlistSort = prefs.playlistSort
-        artMode = prefs.artMode
-        artLyrics = prefs.artLyrics
-        libraryFolder = prefs.libraryFolder
+        loadSaved()
         screen = if (classic) Screen.PLAYER else Screen.HOME
-        loadSkins()
 
         setContent {
             val current = skin ?: return@setContent
@@ -450,6 +440,7 @@ class MainActivity : ComponentActivity() {
                             onSkins = { skinMessage = null; skinsFrom = Screen.SETTINGS; screen = Screen.SKINS },
                             onAbout = { screen = Screen.ABOUT },
                             onSync = { SyncManager.dismiss(); screen = Screen.SYNC },
+                            onBackup = { popup = Popup.Backup },
                             // Leaving settings lands on the look that is now on.
                             onBack = { screen = if (classic && settingsFrom == Screen.HOME) Screen.PLAYER else settingsFrom },
                         )
@@ -509,6 +500,7 @@ class MainActivity : ComponentActivity() {
                     popup = null; lyrics.openStore(this@MainActivity)
                 }
             }
+            Popup.Backup -> BackupDialog(skin, hasPermission, onRestored = { loadSaved(); reloadLibrary() }, onClose = close)
             Popup.NeedMediaTools -> SkinDialog(skin, "MediaTools", close) {
                 DialogText(skin, tr(
                     "Importing Spotify / YouTube Music playlists and downloading songs use Sandy Mind's MediaTools app (version with playlist support). Songs it downloads land in Music/MediaTools and show up here by themselves.",
@@ -651,6 +643,23 @@ class MainActivity : ComponentActivity() {
         player?.release(); player = null
         controller?.release(); controller = null
         super.onStop()
+    }
+
+    /** Playlists, favorites and settings as stored; again after restoring a backup. */
+    private fun loadSaved() {
+        eqOverride = prefs.eqOverride
+        indonesian = prefs.indonesian
+        lyricsMode = prefs.lyricsMode
+        playlists = playlistStore.load()
+        favorites = prefs.favorites
+        addFolder = prefs.addFolder
+        classic = prefs.classicUi
+        songSort = prefs.songSort
+        playlistSort = prefs.playlistSort
+        artMode = prefs.artMode
+        artLyrics = prefs.artLyrics
+        libraryFolder = prefs.libraryFolder
+        loadSkins()
     }
 
     private fun reloadLibrary() {

@@ -28,6 +28,7 @@ PLAYING
 YOUR FILES
 • Edit title, artist, album, year, genre and cover
 • Sync new songs both ways with a folder on your own Windows PC over your local network, using the free MediaTools app for Windows. You approve each sync.
+• Back up playlists, favorites and settings to a file and restore them on another phone
 
 SkinPlayer plays files you already have. It does not stream or download music. The equalizer is visual and does not change the sound.
 
@@ -61,6 +62,7 @@ PEMUTARAN
 FILE ANDA
 • Edit judul, artis, album, tahun, genre, dan sampul
 • Sync lagu baru dua arah dengan folder di PC Windows Anda lewat jaringan lokal, memakai aplikasi gratis MediaTools untuk Windows. Anda menyetujui setiap sync.
+• Cadangkan playlist, favorit, dan setelan ke file, lalu pulihkan di HP lain
 
 SkinPlayer memutar file yang sudah Anda miliki. Aplikasi ini tidak melakukan streaming atau mengunduh musik. Equalizer-nya visual dan tidak mengubah suara.
 

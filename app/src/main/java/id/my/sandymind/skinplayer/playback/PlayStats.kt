@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import id.my.sandymind.skinplayer.backup.mergeStats
 import org.json.JSONObject
 import java.io.File
 
@@ -38,6 +39,18 @@ object PlayStats {
 
     @Synchronized
     fun get(id: String): SongStats = map[id] ?: SongStats()
+
+    /** null when the song was never played or skipped. */
+    @Synchronized
+    fun find(id: String): SongStats? = map[id]
+
+    /** Adds the counts from a backup. */
+    @Synchronized
+    fun merge(stats: List<Pair<String, SongStats>>) {
+        stats.forEach { (id, s) -> map[id] = mergeStats(get(id), s) }
+        save()
+        version++
+    }
 
     @Synchronized
     fun record(id: String, heard: Boolean) {
