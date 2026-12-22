@@ -7,6 +7,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -33,6 +34,7 @@ class PlaybackService : MediaSessionService() {
     private var castBase: String? = null
     private var castSpectrum: CastSpectrum? = null
     private lateinit var queue: QueueStore
+    private val castQueue = CastQueue<MediaItem> { it.mediaId }
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val savePosition = object : Runnable {
         override fun run() {
@@ -81,7 +83,7 @@ class PlaybackService : MediaSessionService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) = SyncManager.setActive("play", isPlaying)
 
             override fun onEvents(p: Player, events: Player.Events) {
-                if (events.contains(Player.EVENT_TIMELINE_CHANGED)) queue.saveItems(p)
+                if (events.contains(Player.EVENT_TIMELINE_CHANGED)) itemsOf(p)?.let(queue::saveItems)
                 if (events.containsAny(
                         Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
                         Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
@@ -106,13 +108,23 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, player)
             .setSessionActivity(open)
             .setCallback(object : MediaSession.Callback {
+                override fun onSetMediaItems(
+                    mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>,
+                    startIndex: Int, startPositionMs: Long,
+                ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                    if (mediaSession.player === cast) castQueue.set(mediaItems.map { MusicLibrary.resolve(it) })
+                    return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+                }
+
                 // Items from a controller arrive without their URI: rebuild them from the mediaId.
                 override fun onAddMediaItems(
                     mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>,
                 ): ListenableFuture<MutableList<MediaItem>> =
-                    Futures.immediateFuture(mediaItems.map { MusicLibrary.resolve(it) }.map { item ->
+                    Futures.immediateFuture(mediaItems.map { MusicLibrary.resolve(it) }.let { items ->
                         // While casting, the device fetches songs from the phone's little web server.
-                        castBase?.takeIf { mediaSession.player === cast }?.let { forCast(item, it) } ?: item
+                        val base = castBase?.takeIf { mediaSession.player === cast } ?: return@let items
+                        castQueue.add(items)
+                        items.map { forCast(it, base) }
                     }.toMutableList())
 
                 // Headset play button or the system's "resume" card after the service was gone.
@@ -125,6 +137,14 @@ class PlaybackService : MediaSessionService() {
                 }
             })
             .build()
+    }
+
+    /** The whole queue of [p]; null when a Cast device's list says nothing useful about it. */
+    private fun itemsOf(p: Player): List<MediaItem>? {
+        if (p !== cast) return (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }
+        val t = p.currentTimeline
+        val w = Timeline.Window()
+        return castQueue.resolve((0 until t.windowCount).map { t.getWindow(it, w); w.uid to w.mediaItem.mediaId })
     }
 
     private fun forCast(item: MediaItem, base: String): MediaItem {
@@ -142,11 +162,12 @@ class PlaybackService : MediaSessionService() {
         val s = session ?: return
         val base = CastServer.start(this) ?: return
         castBase = base
-        val items = (0 until local.mediaItemCount).map { forCast(local.getMediaItemAt(it), base) }
+        val phone = (0 until local.mediaItemCount).map { local.getMediaItemAt(it) }
+        castQueue.set(phone)
+        val items = phone.map { forCast(it, base) }
         if (items.isNotEmpty()) {
+            c.repeatMode = local.repeatMode // sent along with the list; set afterwards it is lost
             c.setMediaItems(items, local.currentMediaItemIndex, local.currentPosition.coerceAtLeast(0))
-            c.repeatMode = local.repeatMode
-            c.shuffleModeEnabled = local.shuffleModeEnabled
             c.playWhenReady = local.playWhenReady
             c.prepare()
         }
@@ -162,15 +183,11 @@ class PlaybackService : MediaSessionService() {
         val s = session ?: return
         castSpectrum?.stop(); castSpectrum = null
         if (s.player === c) {
-            val items = (0 until c.mediaItemCount).map { i ->
-                val m = c.getMediaItemAt(i)
-                m.buildUpon().setUri(android.net.Uri.parse(m.mediaId)).setMimeType(null)
-                    .setMediaMetadata(m.mediaMetadata.buildUpon().setArtworkUri(null).build()).build()
-            }
-            if (items.isNotEmpty()) {
-                local.setMediaItems(items, c.currentMediaItemIndex.coerceAtLeast(0), c.currentPosition.coerceAtLeast(0))
-                local.repeatMode = c.repeatMode
-                local.shuffleModeEnabled = c.shuffleModeEnabled
+            // The device names only a few songs, or none once it has gone: go on from what was saved while casting.
+            queue.load()?.let { saved ->
+                val same = c.currentMediaItem?.mediaId == saved.items[saved.index].mediaId
+                local.setMediaItems(saved.items, saved.index, if (same) c.currentPosition.coerceAtLeast(0) else saved.positionMs)
+                local.repeatMode = saved.repeat
                 local.prepare()
             }
             local.pause()

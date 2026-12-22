@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.cast.CastPlayer
 import id.my.sandymind.skinplayer.library.MusicLibrary
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,10 +22,9 @@ class QueueStore(private val context: Context) {
 
     class Saved(val items: List<MediaItem>, val index: Int, val positionMs: Long, val shuffle: Boolean, val repeat: Int)
 
-    fun saveItems(player: Player) {
+    fun saveItems(items: List<MediaItem>) {
         val a = JSONArray()
-        for (i in 0 until player.mediaItemCount) {
-            val item = player.getMediaItemAt(i)
+        for (item in items) {
             val m = item.mediaMetadata
             a.put(JSONObject().apply {
                 put("id", item.mediaId)
@@ -41,12 +41,17 @@ class QueueStore(private val context: Context) {
         }
     }
 
-    fun saveState(player: Player) = prefs.edit {
-        putString("current", player.currentMediaItem?.mediaId)
-        putInt("index", player.currentMediaItemIndex)
-        putLong("pos", player.currentPosition.coerceAtLeast(0))
-        putBoolean("shuffle", player.shuffleModeEnabled)
-        putInt("repeat", player.repeatMode)
+    fun saveState(player: Player) {
+        // When casting ends the device has no song any more; keep the last one it had.
+        if (player is CastPlayer && player.currentMediaItem?.mediaId.isNullOrEmpty()) return
+        prefs.edit {
+            putString("current", player.currentMediaItem?.mediaId)
+            putInt("index", player.currentMediaItemIndex)
+            putLong("pos", player.currentPosition.coerceAtLeast(0))
+            // Cast devices have no shuffle here: the phone's setting stays.
+            if (player !is CastPlayer) putBoolean("shuffle", player.shuffleModeEnabled)
+            putInt("repeat", player.repeatMode)
+        }
     }
 
     /** The saved queue without songs that were deleted meanwhile; null when there is none. */

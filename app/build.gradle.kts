@@ -19,8 +19,8 @@ android {
         applicationId = "id.my.sandymind.skinplayer"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
     }
 
     // full: everything, shared as an APK. play: for Google Play, without the "download with
